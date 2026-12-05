@@ -1,0 +1,337 @@
+# TX Ultimate — User Manual
+
+Configuration and usage guide for the TX Ultimate custom firmware.
+
+---
+
+## Table of Contents
+
+- [Prerequisites](#prerequisites)
+- [First-Time Setup](#first-time-setup)
+- [Web UI Overview](#web-ui-overview)
+- [Basic Settings](#basic-settings)
+- [Touch Zones](#touch-zones)
+- [Gestures](#gestures)
+- [LED Segments](#led-segments)
+- [Animations](#animations)
+- [Home Assistant Integration](#home-assistant-integration)
+- [Troubleshooting](#troubleshooting)
+
+---
+
+## Prerequisites
+
+- Sonoff TX Ultimate switch with Tasmota firmware installed
+- The correct Tasmota template applied for your hardware variant
+- MQTT broker accessible from the device (for Home Assistant integration)
+
+---
+
+## First-Time Setup
+
+1. Build or obtain `txultimate.tapp`
+2. In the Tasmota web interface go to **Consoles → Manage File System**
+3. Upload `txultimate.tapp`
+4. Upload your `txultimate.json` config file (start from `src/txultimate.json` in the repository)
+5. Reboot the device
+6. Navigate to `http://[device-ip]/txumain` — the TX Ultimate dashboard
+
+On first boot with no config file, an empty default configuration is loaded (no zones, segments or animations), so touches do nothing until you upload `txultimate.json` or create zones in the web UI. Use **Basic Settings** to select your hardware variant (28 or 32 LEDs) before doing anything else.
+
+---
+
+## Web UI Overview
+
+The TX Ultimate UI is accessible from the Tasmota main page via the **TX Ultimate** button, or directly at `/txumain`.
+
+Navigation is available on every page:
+
+| Page | Purpose |
+|---|---|
+| **TX Ultimate** | Dashboard — segment toggles, color sliders, tap/gesture simulation |
+| **Basic Settings** | Hardware variant, background color, startup animation, relay toggle mode |
+| **Touch Zones** | Define touch zones — which channels they cover, tap sequences, hold actions |
+| **Gestures** | Configure multi-touch, swipe up, and swipe down relay actions |
+| **Animations** | Create and manage named animation presets |
+| **LED Segments** | Define LED groups with colors, animations, and relay links |
+
+All pages save to `txultimate.json` on the device. Settings persist across firmware upgrades.
+
+---
+
+## Basic Settings
+
+### Hardware Variant
+
+Select **EU/86 (28 LEDs)** or **US/120 (32 LEDs)** to match your physical device. Saving sets the Tasmota `Pixels` count to 28 or 32, which affects LED numbering throughout the system. This must be set correctly before configuring zones or segments.
+
+### LED Background Color
+
+The color displayed on all LEDs not claimed by any active layer. Defaults to black (`#000000`). Useful for a dim ambient glow.
+
+### Startup Animation
+
+Choose an animation preset to play once on boot. Select **None** to start with LEDs immediately in their idle state.
+
+### Smart Toggle Mode
+
+Controls how multiple relays behave when all are set to **Toggle** together:
+
+| Mode | Behaviour |
+|---|---|
+| Any Off → All On (default) | Any relay off → turn all on; all on → turn all off |
+| Majority Off → All On | ≥50% off → all on; otherwise all off |
+| Majority On → All Off | ≥50% on → all off; otherwise all on |
+| Any On → All Off | Any relay on → all off; all off → all on |
+| Independent Toggle | Each relay toggles independently |
+
+### Power Relay LED Indicators
+
+Each physical relay can illuminate specific LEDs when it is on. Configure the LED numbers and the on-color for each relay. Leave the on-color empty to disable the indicator for that relay.
+
+---
+
+## Touch Zones
+
+Touch zones are the core of the tap and hold system. Each zone defines a group of touch channels and what happens when you tap or hold within that group.
+
+### How zones work
+
+The TX Ultimate panel has 10 touch channels (physical areas on the glass). When you touch the panel, the hardware reports which channel was activated.
+
+A zone **stays active** during a tap sequence as long as every tap so far has been on a channel belonging to that zone. Tapping outside a zone's channels eliminates it.
+
+If only one zone remains when the tap window expires, its action fires. If multiple zones remain, the **Multi-Zone Behavior** setting decides what happens.
+
+### General settings
+
+**Tap Window** — how long (in milliseconds) the system waits after the last tap before firing. Tap within this window to add another tap to the sequence. Range: 100–2000ms.
+
+**Max Tap Behavior** — what happens when you reach the deepest tap a zone has configured:
+
+| Setting | What happens |
+|---|---|
+| Fire + Cooldown | Fires immediately; ignores further taps. Each ignored tap restarts the window, so you must stop tapping for one full window before taps register again |
+| Fire + Restart | Fires immediately; next tap starts a fresh sequence |
+| Cancel + Cooldown | Waits for timeout to fire; if you tap beyond max → cancel animation + pause (ends after one full window with no taps) |
+| Cancel + Restart | Waits for timeout to fire; if you tap beyond max → cancel animation + ready again |
+
+**Multi-Zone Behavior** — when multiple overlapping zones remain at resolution:
+
+| Setting | What happens |
+|---|---|
+| Fire All Zones | Fires all contending zones |
+| Cancel (Ambiguous) | Plays cancel animation, fires nothing |
+
+**Tap LED Feedback** — how the LEDs respond while you're building up a tap sequence:
+
+| Setting | What happens |
+|---|---|
+| Replace | Only the current tap's LEDs are lit |
+| Accumulate | Each tap's LEDs are added on top of previous ones |
+
+**Cancel Animation** — animation to play when a sequence is cancelled. Only relevant for Cancel + Cooldown and Cancel + Restart modes.
+
+### Configuring a zone
+
+Each zone has:
+
+- **Name** — used in MQTT event names (spaces become underscores). Keep it short, e.g. `left`, `right`, `top`.
+- **Channels** — comma-separated channel numbers (1–10). Any tap on these channels contributes to this zone.
+- **Mode** — checkboxes for **Tap** and/or **Hold**. Both can be enabled on the same zone.
+
+#### Tap configuration
+
+Add one tap entry per tap depth. The first entry is single-tap, the second is double-tap, and so on.
+
+Each tap entry has:
+- **LEDs** — comma-separated LED numbers to light up as feedback when this tap is registered
+- **Color** — the feedback color for those LEDs
+- **On / Off / Toggle** — which relays to control when this tap fires
+
+#### Hold configuration
+
+Visible when **Hold** is checked. Configure relay actions (On, Off, Toggle) for a long-press on any channel in this zone.
+
+### Applying zone changes
+
+Tap and hold actions use zone edits immediately. LEDs that no zone used at boot do not light for tap feedback until Berry is restarted (`BrRestart`), and new Home Assistant event entities appear only after a restart.
+
+### Zone design tips
+
+- Channels can appear in multiple zones. A tap on a shared channel keeps both zones in contention until a non-shared channel is tapped.
+- Use **Fire All Zones** if you want overlapping zones to both fire on shared channels.
+- Use **Cancel (Ambiguous)** if you want shared channels to require disambiguation via a non-shared follow-up tap.
+- A hold-only zone (Hold checked, Tap unchecked) is invisible to tap sequences.
+
+---
+
+## Gestures
+
+Gestures are panel-wide events that fire regardless of which channels are touched.
+
+### Multi-Touch
+
+Fires when two or more fingers touch the panel simultaneously. Configure relay On, Off, and Toggle actions.
+
+### Swipe Up / Swipe Down
+
+Fires when a finger slides up or down across the panel. Configure relay On, Off, and Toggle actions independently for each direction.
+
+---
+
+## LED Segments
+
+Segments are named groups of LEDs that can be controlled independently — toggled on/off, colored, and animated.
+
+### Configuring a segment
+
+- **Name** — internal identifier, used in MQTT topics. No spaces.
+- **Friendly Name** — display name shown in the dashboard and Home Assistant.
+- **LEDs** — comma-separated LED numbers belonging to this segment.
+- **Color** — base color for static segments (also the color used by animated segments when they're on).
+- **Animation** — optional. Select an animation preset for continuous looping when the segment is on. Leave blank for a static solid color. Animated segments stop after about 16 minutes while still showing as ON; toggle the segment off and on to restart the animation.
+- **Relay Link** — link one or more relays. The segment turns on when any linked relay is on, and toggling the segment from the dashboard or HA also controls the linked relays.
+
+All segments start OFF after a reboot, except relay-linked segments, which follow their relays. Colors changed from the dashboard sliders or Home Assistant are not saved.
+
+### Segment ordering
+
+Segments listed earlier have higher LED priority. If two segments share LEDs, the earlier one's color shows on those LEDs. Keep the nightlight (or any segment that covers all LEDs) last in the list.
+
+### Dashboard controls
+
+Each segment appears on the main dashboard with:
+- A **toggle button** showing the current state (ON/OFF)
+- **Hue, Saturation, and Brightness sliders** for static segments — changes apply immediately and sync to Home Assistant
+- An annotation showing animation type and relay links
+
+---
+
+## Animations
+
+Animation presets are reusable named animations that can be assigned to segments or used as startup/cancel animations.
+
+### Animation types
+
+| Type | Description | Key parameters |
+|---|---|---|
+| **Pixel Fill** | Fills LEDs progressively over time | Colors (one per segment), duration, reverse |
+| **Pixel Spin** | Rotating color segments with gradient blending at boundaries | Colors, trail length, duration, cycles, reverse |
+| **Pulse** | Breathing fade in/out | Color, min/max brightness, duration, cycles |
+| **Strobe** | Hard on/off flashes | Color, flash count, duration, duty cycle |
+| **Wave** | Traveling sine wave | Color, wave length, duration, reverse |
+| **KITT Scanner** | Back-and-forth sweep with brightness trail | Color, trail length, speed (ms per LED) |
+
+### Creating a preset
+
+1. Navigate to **Animations**
+2. Click **+ Add Preset**
+3. Give it a name (used to reference it in zones, segments, and basic settings)
+4. Select the type and fill in the parameters
+5. Save
+
+The preset name is then available in the **Startup Animation** and **Cancel Animation** dropdowns and in each segment's **Animation** field.
+
+---
+
+## Home Assistant Integration
+
+### How it connects
+
+When the device boots and MQTT connects, it automatically publishes Home Assistant MQTT discovery messages. No manual HA configuration is needed.
+
+### What appears in HA
+
+**Event entities** — one per configured touch event. The event names are `TAP_{zone}_{depth}`, `HOLD_{zone}`, `MULTI`, `SWIPE_UP` and `SWIPE_DN`. HA derives the entity ID from the device and event name, for example:
+- `event.{device_name}_tap_{zone_name}_1` — single tap on a zone
+- `event.{device_name}_tap_{zone_name}_2` — double tap on a zone
+- `event.{device_name}_hold_{zone_name}` — hold on a zone
+- `event.{device_name}_multi` — multi-touch
+- `event.{device_name}_swipe_up` / `event.{device_name}_swipe_dn`
+
+Each event entity fires with `event_type: fired`. Use them in HA automations under **Device → Trigger**.
+
+**Light entities** — one per configured segment:
+- Static segments support RGB color and brightness control
+- Animated segments support on/off only
+
+### Controlling segments from HA
+
+Publish to `txu/{device_topic}/segment/{segment_name}/set`:
+
+```json
+{"state": "ON"}
+{"state": "OFF"}
+{"state": "ON", "brightness": 128}
+{"state": "ON", "color": {"r": 255, "g": 100, "b": 0}}
+{"state": "ON", "color": {"r": 255, "g": 100, "b": 0}, "brightness": 200}
+```
+
+### Rebuilding HA entities
+
+If entities become stale (e.g. after renaming zones), reboot the device or run `BrRestart`. Discovery messages are published once per boot or `BrRestart`, not on every MQTT reconnect.
+
+To remove stale entities manually: in HA Developer Tools → MQTT, publish an empty retained message to the stale entity's discovery topic (e.g. `homeassistant/event/{device_topic}/{EVENT_NAME}/config`).
+
+### SetOption114
+
+If Tasmota's `SetOption114` is enabled on the device, relay control from taps and holds is suppressed — only MQTT events fire. This is useful if you want HA to handle all logic via automations.
+
+---
+
+## Troubleshooting
+
+**TX Ultimate button doesn't appear on the Tasmota main page**
+
+Check the Tasmota console for Berry errors. The most common cause is the `.tapp` file not loading — verify with:
+```
+TAP: Loaded Tasmota App '/txultimate.tapp'
+```
+If missing, re-upload the `.tapp` and reboot.
+
+**LEDs don't light up / wrong LED count**
+
+Go to **Basic Settings** and confirm the Hardware Variant matches your physical device (EU = 28 LEDs, US = 32 LEDs).
+
+**Taps not being detected**
+
+- Check that the zone has **Tap** checked
+- Confirm the channels list covers the physical area you're touching
+- Increase the **Tap Window** if your taps aren't being grouped correctly
+
+**Cancel animation plays when it shouldn't**
+
+The **Max Tap Behavior** is set to a Cancel mode. If you're reaching the maximum configured tap depth on a zone, the cancel fires instead of the action. Either:
+- Switch to a **Fire** mode, or
+- Add more tap entries to the zone so your tap count doesn't exceed the maximum
+
+**Home Assistant entities not appearing**
+
+- Confirm MQTT is connected (Tasmota console: `Status 6` should show `MqttCount > 0`)
+- Run `BrRestart` from the Tasmota console to force republishing of all discovery messages
+- Check the MQTT broker for messages under `homeassistant/event/` and `homeassistant/light/`
+
+**Segment color changes in HA don't persist after reboot**
+
+Colors set from Home Assistant or the dashboard sliders update the in-memory HSV values only and are not saved to `txultimate.json`. To persist a color, set the **Color** field on the **LED Segments** page and save.
+
+**MQTT parse error in console**
+
+```
+MQTT parse error for {name}: key_error
+```
+
+This means a payload sent to a segment's `/set` topic could not be processed as the expected JSON. Plain `ON` and `OFF` payloads are still accepted. Compare the payload with the examples under **Controlling segments from HA**. Commands for segment names that don't exist are ignored without an error.
+
+**Taps stop firing for good, or taps light the LEDs but nothing happens**
+
+Older builds stopped handling tap timeouts once the device had been up for about 24.8 days. Upgrade to the current `.tapp`, upload it, and run `BrRestart`.
+
+**Taps are ignored for a while after the cancel animation**
+
+The device is in cooldown. In the cooldown modes, each ignored tap restarts the tap window, so stop tapping for one full window (700 ms by default) before tapping again.
+
+**An animated segment turns off after about 16 minutes**
+
+This is a known limitation. Toggle the segment off and on to restart the animation.

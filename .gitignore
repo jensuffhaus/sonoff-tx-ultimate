@@ -1,0 +1,9 @@
+# Build outputs
+dist/
+local-only/
+*.tapp
+*.zip
+
+# Temporary files
+*.bak
+*.tmp

@@ -1,0 +1,152 @@
+{
+	"led_background_color": "#000000",
+	"startup_animation": "startup_spin",
+	"max_tap_behavior": "fire-restart",
+	"multi_zone_behavior": "fire-all",
+	"tap_led_mode": "replace",
+	"cancel_animation": "",
+	"tap_window": 700,
+	"animation_presets": [
+		{
+			"name": "startup_spin",
+			"type": "pixel_spin",
+			"colors": ["#000408", "#080000", "#080800", "#000800"],
+			"trail_length": 2,
+			"duration_ms": 1500,
+			"cycles": 1.0,
+			"reverse": false
+		},
+		{
+			"name": "scanner_red",
+			"type": "kitt_scanner",
+			"color": "#080202",
+			"trail_length": 3,
+			"speed_led_ms": 120
+		},
+		{
+			"name": "scanner_blue",
+			"type": "kitt_scanner",
+			"color": "#000608",
+			"trail_length": 3,
+			"speed_led_ms": 120
+		},
+		{
+			"name": "scanner_green",
+			"type": "kitt_scanner",
+			"color": "#020802",
+			"trail_length": 3,
+			"speed_led_ms": 120
+		}
+	],
+	"power_relays": [
+		{"relay": 1, "leds": [1, 24], "on_color": "#080000", "off_color": ""},
+		{"relay": 2, "leds": [3, 22], "on_color": "#080000", "off_color": ""},
+		{"relay": 3, "leds": [5, 20], "on_color": "#080000", "off_color": ""},
+		{"relay": 4, "leds": [7, 18], "on_color": "#080000", "off_color": ""}
+	],
+	"segments": [
+		{
+			"name": "nightlight",
+			"friendly_name": "NightLight",
+			"leds": [1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23,24,25,26,27,28,29,30,31,32],
+			"color": "#040404",
+			"animation": null,
+			"relay": []
+		},
+		{
+			"name": "toplight",
+			"friendly_name": "TopLight",
+			"leds": [32,31,30,29,28,27,26,25],
+			"color": "#080202",
+			"animation": "scanner_red",
+			"relay": []
+		},
+		{
+			"name": "bottomlight",
+			"friendly_name": "BottomLight",
+			"leds": [9,10,11,12,13,14,15,16],
+			"color": "#000608",
+			"animation": "scanner_blue",
+			"relay": []
+		},
+		{
+			"name": "sidelight",
+			"friendly_name": "SideLight",
+			"leds": [4,5,20,21],
+			"color": "#020802",
+			"animation": "scanner_green",
+			"relay": []
+		}
+	],
+	"multi": {
+		"on_relays": [],
+		"off_relays": [],
+		"toggle_relays": [5]
+	},
+	"swipe_up": {
+		"on_relays": [1, 2],
+		"off_relays": [],
+		"toggle_relays": []
+	},
+	"swipe_down": {
+		"on_relays": [],
+		"off_relays": [1, 2],
+		"toggle_relays": []
+	},
+	"zones": [
+		{
+			"name": "left",
+			"channels": [1, 2, 3, 4, 5],
+			"tap_enabled": true,
+			"hold_enabled": false,
+			"taps": [
+				{
+					"leds": [8, 17],
+					"color": "#080800",
+					"on": [],
+					"off": [],
+					"toggle": [2]
+				},
+				{
+					"leds": [6, 19],
+					"color": "#080800",
+					"on": [],
+					"off": [],
+					"toggle": [1]
+				}
+			],
+			"hold": {
+				"on": [],
+				"off": [],
+				"toggle": []
+			}
+		},
+		{
+			"name": "right",
+			"channels": [6, 7, 8, 9, 10],
+			"tap_enabled": true,
+			"hold_enabled": false,
+			"taps": [
+				{
+					"leds": [4, 21],
+					"color": "#080800",
+					"on": [],
+					"off": [],
+					"toggle": [1]
+				},
+				{
+					"leds": [2, 23],
+					"color": "#080800",
+					"on": [],
+					"off": [],
+					"toggle": [2]
+				}
+			],
+			"hold": {
+				"on": [],
+				"off": [],
+				"toggle": []
+			}
+		}
+	]
+}

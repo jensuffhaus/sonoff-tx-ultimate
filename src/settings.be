@@ -1,0 +1,158 @@
+# Configuration loader for TX Ultimate
+# Reads txultimate.json and provides validated configuration access
+
+import json
+
+class Settings
+  var config_file  # Store the config filename
+  var led_background_color
+  var startup_animation
+  var cancel_animation
+  var max_tap_behavior
+  var tap_window
+  var multi_zone_behavior
+  var tap_led_mode
+  var smart_toggle_mode
+  var animation_presets
+  var power_relays
+  var segments
+  var multi_on_relays
+  var multi_off_relays
+  var multi_toggle_relays
+  var swipe_up_on_relays
+  var swipe_up_off_relays
+  var swipe_up_toggle_relays
+  var swipe_down_on_relays
+  var swipe_down_off_relays
+  var swipe_down_toggle_relays
+  var zones
+
+  def init(config_file)
+    if !config_file
+      config_file = "txultimate.json"
+    end
+
+    self.config_file = config_file
+    self._load_config()
+  end
+
+  def _load_config()
+    try
+      var f = open(self.config_file, "r")
+      var json_string = f.read()
+      f.close()
+
+      var config = json.load(json_string)
+
+      self.led_background_color = config.find('led_background_color', '#000000')
+      var sa = config.find('startup_animation', '')
+      self.startup_animation = (sa != nil) ? sa : ''
+      var ca = config.find('cancel_animation', '')
+      self.cancel_animation = (ca != nil) ? ca : ''
+      self.max_tap_behavior = config.find('max_tap_behavior', 'fire-cooldown')
+      self.tap_window = config.find('tap_window', 700)
+      self.multi_zone_behavior = config.find('multi_zone_behavior', 'fire-all')
+      self.tap_led_mode = config.find('tap_led_mode', 'replace')
+      var stm = config.find('smart_toggle_mode', 'any_off_all_on')
+      self.smart_toggle_mode = (stm != nil) ? stm : 'any_off_all_on'
+
+      self.animation_presets = config.find('animation_presets', [])
+      self.power_relays = config.find('power_relays', [])
+      self.segments = config.find('segments', [])
+      self.zones = config.find('zones', [])
+
+      var multi = config.find('multi', {})
+      self.multi_on_relays = multi.find('on_relays', [])
+      self.multi_off_relays = multi.find('off_relays', [])
+      self.multi_toggle_relays = multi.find('toggle_relays', [])
+
+      var swipe_up = config.find('swipe_up', {})
+      self.swipe_up_on_relays = swipe_up.find('on_relays', [])
+      self.swipe_up_off_relays = swipe_up.find('off_relays', [])
+      self.swipe_up_toggle_relays = swipe_up.find('toggle_relays', [])
+
+      var swipe_down = config.find('swipe_down', {})
+      self.swipe_down_on_relays = swipe_down.find('on_relays', [])
+      self.swipe_down_off_relays = swipe_down.find('off_relays', [])
+      self.swipe_down_toggle_relays = swipe_down.find('toggle_relays', [])
+
+    except .. as e, m
+      print(f"Settings: Failed to load {self.config_file}: {e} - {m}")
+      self._load_defaults()
+    end
+  end
+
+  def _load_defaults()
+    print("Settings: Loading default configuration")
+    self.led_background_color = '#000000'
+    self.startup_animation = ''
+    self.cancel_animation = ''
+    self.max_tap_behavior = 'fire-cooldown'
+    self.tap_window = 700
+    self.multi_zone_behavior = 'fire-all'
+    self.tap_led_mode = 'replace'
+    self.smart_toggle_mode = 'any_off_all_on'
+    self.animation_presets = []
+    self.power_relays = []
+    self.segments = []
+    self.zones = []
+    self.multi_on_relays = []
+    self.multi_off_relays = []
+    self.multi_toggle_relays = []
+    self.swipe_up_on_relays = []
+    self.swipe_up_off_relays = []
+    self.swipe_up_toggle_relays = []
+    self.swipe_down_on_relays = []
+    self.swipe_down_off_relays = []
+    self.swipe_down_toggle_relays = []
+  end
+
+  def save()
+    var config = {
+      'led_background_color': self.led_background_color,
+      'startup_animation': self.startup_animation,
+      'cancel_animation': self.cancel_animation,
+      'max_tap_behavior': self.max_tap_behavior,
+      'tap_window': self.tap_window,
+      'multi_zone_behavior': self.multi_zone_behavior,
+      'tap_led_mode': self.tap_led_mode,
+      'smart_toggle_mode': self.smart_toggle_mode,
+      'animation_presets': self.animation_presets,
+      'power_relays': self.power_relays,
+      'segments': self.segments,
+      'multi': {
+        'on_relays': self.multi_on_relays,
+        'off_relays': self.multi_off_relays,
+        'toggle_relays': self.multi_toggle_relays
+      },
+      'swipe_up': {
+        'on_relays': self.swipe_up_on_relays,
+        'off_relays': self.swipe_up_off_relays,
+        'toggle_relays': self.swipe_up_toggle_relays
+      },
+      'swipe_down': {
+        'on_relays': self.swipe_down_on_relays,
+        'off_relays': self.swipe_down_off_relays,
+        'toggle_relays': self.swipe_down_toggle_relays
+      },
+      'zones': self.zones
+    }
+
+    try
+      var f = open(self.config_file, "w")
+      f.write(json.dump(config))
+      f.close()
+      return true
+    except .. as e, m
+      print(f"Settings: Failed to save {self.config_file}: {e} - {m}")
+      return false
+    end
+  end
+
+  # Reload configuration from file
+  def reload()
+    self._load_config()
+  end
+end
+
+return Settings

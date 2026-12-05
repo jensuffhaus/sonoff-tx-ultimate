@@ -1,0 +1,652 @@
+# TX Ultimate Custom Firmware
+
+Berry-based firmware for the Sonoff TX Ultimate smart switch panel, running on Tasmota. Provides a zone-based touch system, multi-layer LED rendering, configurable animations, and full Home Assistant integration via MQTT discovery.
+
+---
+
+## Table of Contents
+
+- [Overview](#overview)
+- [Quick Start](#quick-start)
+- [Repository Structure](#repository-structure)
+- [Architecture](#architecture)
+- [Source Files](#source-files)
+- [Configuration Schema](#configuration-schema)
+- [Touch Zone System](#touch-zone-system)
+- [LED Rendering Pipeline](#led-rendering-pipeline)
+- [Animation System](#animation-system)
+- [MQTT Integration](#mqtt-integration)
+- [Web UI](#web-ui)
+- [Build System](#build-system)
+- [Deployment](#deployment)
+- [Known Limitations](#known-limitations)
+- [Development Notes](#development-notes)
+
+---
+
+## Overview
+
+The TX Ultimate is an ESP32-based touch switch panel with 10 touch channels, 28–32 WS2812 LEDs, and 1–4 physical relays. This firmware replaces the default Sonoff experience with a highly configurable system that runs as a Tasmota Berry application (`.tapp`).
+
+**Hardware variants:**
+- EU/86 — 28 LEDs
+- US/120 — 32 LEDs
+
+**Tasmota template:**
+```json
+{"NAME":"TX Ultimate 4","ARCH":"ESP32","GPIO":[0,0,0,0,0,3872,0,0,0,1376,0,0,0,225,224,3232,0,480,3200,227,0,0,3840,226,0,0,0,0,228,229,230,231,0,0,0,0],"FLAG":0,"BASE":1}
+```
+
+---
+
+## Quick Start
+
+1. Apply the Tasmota template above to an ESP32 `tasmota32` build with Berry scripting.
+2. Build `txultimate.tapp` (see [Build System](#build-system)) and upload it under **Consoles -> Manage File System**.
+3. Upload `src/txultimate.json` to the same place as `txultimate.json`. It is a starting configuration.
+4. Restart the device and open `http://[device-ip]/txumain`.
+
+See [USERMANUAL.md](USERMANUAL.md) for configuration.
+
+---
+
+## Repository Structure
+
+```
+sonoff-tx-ultimate/
+├── src/                        # All Berry source files
+│   ├── autoexec.be             # Entry point — imports main
+│   ├── main.be                 # Core driver (TXUltimate class)
+│   ├── settings.be             # Config loader/saver (Settings class)
+│   ├── helpers.be              # Shared utility module
+│   ├── txu_touch.be            # Hardware touch protocol parser
+│   ├── rendering.be            # Multi-layer LED compositor (Renderer class)
+│   ├── animations.be           # Animation factory functions
+│   ├── gui.be                  # GUI driver — registers all web routes
+│   ├── gui_main.be             # Main page + AJAX state/action endpoints
+│   ├── gui_basic.be            # Basic settings page
+│   ├── gui_zones.be            # Touch zones config page
+│   ├── gui_gestures.be         # Gestures config page
+│   ├── gui_animations.be       # Animation presets config page
+│   ├── gui_segments.be         # LED segments config page
+│   └── txultimate.json         # Default config (excluded from .tapp package)
+├── dist/                       # Build output (git-ignored)
+│   └── txultimate.tapp         # Packaged application
+├── local-only/                  # Git-ignored scratch space for a developer's own device files
+├── build-tapp.ps1              # PowerShell build script
+├── build-tapp.bat              # CMD wrapper for build script
+├── README.md                   # This file
+└── USERMANUAL.md               # End-user documentation
+```
+
+`txultimate.json` lives alongside the `.tapp` on the device filesystem and is intentionally excluded from the package so it survives upgrades. `src/txultimate.json` is the starting configuration to upload to a new device.
+
+---
+
+## Architecture
+
+### Startup sequence
+
+```
+autoexec.be
+  └─ import main
+       ├─ TXUltimate.init()
+       │    ├─ Settings()           — load txultimate.json
+       │    ├─ TouchController()    — open UART serial to touch IC
+       │    ├─ Renderer()           — init WS2812 LED strip
+       │    ├─ create layers        — background, segments, power, tap, effects
+       │    ├─ tasmota.add_driver() — register for Tasmota callbacks
+       │    └─ set_timer → _mqtt_connected()
+       └─ GUI.init()
+            └─ tasmota.add_driver() — register web route handler
+```
+
+### Main loop (every 50ms)
+
+```
+TXUltimate.every_50ms()
+  ├─ touch.poll()          — read UART, fire touch callbacks
+  └─ renderer.render()     — update animation frames, diff, send to hardware
+```
+
+### Class hierarchy
+
+| Class | File | Role |
+|---|---|---|
+| `TXUltimate : Driver` | `main.be` | Core driver — touch, relays, LEDs, MQTT |
+| `GUI : Driver` | `gui.be` | Web UI driver — route registration |
+| `TouchController` | `txu_touch.be` | UART serial protocol parser |
+| `Renderer` | `rendering.be` | LED layer compositor |
+| `Settings` | `settings.be` | JSON config load/save |
+| `GUIMain` | `gui_main.be` | Main page and AJAX endpoints |
+| `GUIBasic` | `gui_basic.be` | Basic settings page |
+| `GUIZones` | `gui_zones.be` | Touch zones page |
+| `GUIGestures` | `gui_gestures.be` | Gestures page |
+| `GUIAnimations` | `gui_animations.be` | Animation presets page |
+| `GUISegments` | `gui_segments.be` | LED segments page |
+
+---
+
+## Source Files
+
+### `autoexec.be`
+Single line: `import main`. Tasmota executes this on boot, which triggers the entire initialisation chain.
+
+---
+
+### `main.be` — TXUltimate driver
+
+The central hub. Implements the Tasmota `Driver` interface and orchestrates everything.
+
+**Tasmota callbacks implemented:**
+- `init()` — full system initialisation
+- `every_50ms()` — main loop
+- `set_power_handler()` — relay state changed → update LEDs and relay-linked segments
+- `mqtt_data()` — handle incoming MQTT commands for segment lights
+- `json_append()` — append segment states to Tasmota telemetry
+
+**Key internal methods:**
+
+| Method | Purpose |
+|---|---|
+| `_track_tap(channel)` | Accumulate taps into a sequence, evaluate zone contention |
+| `_arm_tap_timer()` | (Re)start the tap window using the native Tasmota timer `txu_tap` |
+| `_on_tap_timeout()` | Fire or cancel the sequence when the tap window expires |
+| `_get_contending_zones()` | Filter tap-enabled zones where all tapped channels match |
+| `_effective_max_taps(zones)` | Deepest tap depth across a set of zones |
+| `_resolve_and_fire()` | Apply `multi_zone_behavior` then fire |
+| `_fire_zones(zones)` | Execute relay actions + send MQTT event for matching zones |
+| `_cancel_tap_sequence(enter_cooldown)` | Reset tap state, optionally enter cooldown |
+| `_update_tap_leds()` | Update tap layer (replace or accumulate based on setting) |
+| `_do_hold(channel)` | Handle hold gesture via zones |
+| `_do_multi/swipe_up/swipe_down()` | Handle remaining gesture types |
+| `_set_leds_from_power()` | Sync power layer with relay states |
+| `_update_relay_linked_segments()` | Relay → segment state sync |
+| `_set_light_state(name, state, sync_relays)` | Turn segment on/off, trigger animation, sync |
+| `_set_segment_color(name, h, s, v, publish)` | Update HSV color for a segment |
+| `_smart_toggle_relays(relays)` | Multi-relay toggle with configurable mode |
+| `_mqtt_connected()` | Retry loop — publishes all MQTT discovery + states when connected |
+| `_publish_event_entity()` | Publish one MQTT event entity per event type |
+| `_send_event(event_type)` | Fire a named MQTT event |
+| `_publish_light(id, name)` | Publish HA light discovery for a segment |
+| `_publish_light_state(name, state)` | Publish current segment state to MQTT |
+| `_get_animation_callback(preset, mask)` | Resolve preset name to animation closure |
+
+**Tap state variables:**
+
+| Variable | Type | Description |
+|---|---|---|
+| `tap_count` | int | Number of taps accumulated in current sequence |
+| `sequential_tap_channels` | list | Channel of each tap in sequence order |
+| `tap_cooldown` | bool | Blocking state — ignore new taps |
+| `contending_zones` | list | Zones still in contention for current sequence |
+
+The tap window is not stored as a deadline. Each tap (re)starts a native Tasmota timer named `txu_tap`, and `_on_tap_timeout()` runs when it expires. Do not compare `tasmota.millis()` values for this: the counter goes negative after about 24.8 days of uptime, which previously stopped tap timeouts from ever firing (see Development Notes).
+
+---
+
+### `settings.be` — Settings class
+
+Loads and saves `txultimate.json`. All fields have explicit defaults — no `nil` values reach runtime code.
+
+**Load priority:** JSON file → `_load_defaults()` (on any parse failure or if the file is missing). The defaults contain no zones, segments or animations, so the panel does nothing until a configuration is loaded. Start from `src/txultimate.json`.
+
+**`config.find(key, default)`** is used throughout with explicit Berry nil-coalescing for keys where the JSON value may be null.
+
+---
+
+### `helpers.be` — utility module
+
+Pure functions with no side effects, exported as a Berry module.
+
+| Function | Description |
+|---|---|
+| `find_by(items, property, value)` | First dict in list where `item[property] == value` |
+| `contains(items, value)` | List membership check |
+| `pluck(items, property)` | Extract a property from each item |
+| `flatten_unique(arrays)` | Flatten nested arrays, deduplicate |
+| `parse_int_list(str)` | `"1,2,3"` → `[1, 2, 3]` |
+| `join_list(arr)` | `[1, 2, 3]` → `"1,2,3"` |
+| `sanitize_topic(str)` | Replace spaces with underscores for MQTT topic safety |
+| `get_checkbox_values(name, count)` | Read all values of a multi-value form checkbox |
+| `render_navigation(current)` | Render the web UI navigation HTML |
+| `hex_to_rgb(hex)` | `"#rrggbb"` → `{r, g, b}` |
+| `rgb_to_hsv(r, g, b)` | RGB 0–255 → HSV `{h:0-360, s:0-100, v:0-100}` |
+| `hsv_to_rgb(h, s, v)` | HSV → RGB 0–255 |
+| `rgb_to_hex(r, g, b)` | RGB 0–255 → `"#RRGGBB"` |
+| `hsv_to_hex(h, s, v)` | HSV → `"#RRGGBB"` (convenience) |
+| `byte_to_hex(val)` | Single byte → 2-char hex string |
+
+---
+
+### `txu_touch.be` — TouchController class
+
+Reads the touch IC over UART (TX=19, RX=22, 115200 baud). The touch IC uses a framed binary protocol with `0xAA 0x55` header and CRC-16/CCITT-FALSE checksums.
+
+**Message decode (`_parse_message`):**
+
+| Condition | Event |
+|---|---|
+| `msg[4]==0x02 && msg[5] < 0x0B` | Tap on channel `msg[5]` (1–10) |
+| `msg[4]==0x02 && msg[5] == 0x0B` | Multi-touch |
+| `msg[4]==0x02 && msg[5] > 0x0B` | Hold on channel `msg[5] - 16` |
+| `msg[4]==0x03 && msg[5]==0x0D` | Swipe up (from `msg[6]`, to `msg[7]`) |
+| `msg[4]==0x03 && msg[5]==0x0C` | Swipe down (from `msg[6]`, to `msg[7]`) |
+
+Frames with `msg[4]==0x01` (release) are routed through the same channel checks as `0x02` (press with `msg[5] > 0`); the `msg[4]` conditions in the table describe the press case.
+
+Multi-message frames are handled by `_split_55()` which scans from the end of the buffer for `AA55` headers.
+
+Callbacks are registered with a fluent interface:
+```berry
+self.touch
+    .on_tap(/channel -> ...)
+    .on_hold(/channel -> ...)
+    .on_multi(/-> ...)
+    .on_swipe_up(/from, to -> ...)
+    .on_swipe_down(/from, to -> ...)
+```
+
+---
+
+### `rendering.be` — Renderer class
+
+Multi-layer LED compositor. Each layer holds an array of `led_count` hex color strings (`''` = transparent). Compositing is painter's algorithm: highest priority non-empty color per LED wins.
+
+**Layers (highest to lowest priority):**
+
+| Name | Priority | Purpose |
+|---|---|---|
+| `effects` | 200 | One-shot animations (startup, cancel) |
+| `tap` | 100 | Tap sequence progress feedback |
+| `power` | 30 | Relay on/off indicator LEDs |
+| segment N | 21–(20+N) | Per-segment static color or animation |
+| `background` | 0 | Static background fill |
+
+**Key methods:**
+
+| Method | Description |
+|---|---|
+| `create_layer(name, priority, mask)` | Create a named layer, optionally masked to specific LEDs |
+| `set_layer(id, leds, color)` | Write a color to specific LEDs on a layer |
+| `clear_layer(id, color)` | Clear all (or masked) LEDs on a layer |
+| `animate_layer(id, callback, duration, fast_loop)` | Start an animation on a layer |
+| `stop_layer_animation(id)` | Stop and clear an animation |
+| `render()` | Run animation frames, diff state, send to hardware if changed |
+
+The renderer diffs output against `last_rendered` and only calls `_send_frame_to_hardware()` when something changes, or every 300 seconds as a forced refresh.
+
+---
+
+### `animations.be` — animation module
+
+Factory functions that return closures: `def(elapsed_ms, led_count) -> color_array | nil`. Returning `nil` signals completion.
+
+| Function | Description |
+|---|---|
+| `pixel_fill(colors, duration_ms, reverse)` | Fill LEDs segment by segment over time |
+| `pixel_spin(colors, trail_length, duration_ms, cycles, reverse)` | Rotating segments with gradient transitions |
+| `pulse(color, min_brightness, max_brightness, duration_ms, cycles)` | Sine-wave breathing |
+| `strobe(color, flashes, duration_ms, duty_cycle)` | Hard on/off flashes |
+| `wave(color, wave_length, duration_ms, reverse)` | Traveling sine wave |
+| `kitt_scanner(color, led_mask, trail_length, duration_ms, speed_led_ms)` | KITT-style back-and-forth sweep within a masked LED set |
+
+Animations assigned to segments run through `animate_layer` with a fixed duration of 999999 ms (about 16.7 minutes). When it expires the renderer clears the layer, while the segment still reports ON (see [Known Limitations](#known-limitations)). `kitt_scanner` is called with `duration_ms=nil` for segments and runs until that limit.
+
+---
+
+## Configuration Schema
+
+All settings live in `txultimate.json` on the device filesystem. The file is excluded from the `.tapp` package and persists across firmware upgrades.
+
+### Top-level fields
+
+| Field | Type | Default | Description |
+|---|---|---|---|
+| `led_background_color` | string | `"#000000"` | Static background color for all LEDs |
+| `startup_animation` | string | `""` | Animation preset name to play on boot |
+| `cancel_animation` | string | `""` | Animation preset to play on tap cancel |
+| `max_tap_behavior` | string | `"fire-cooldown"` | Behavior when tap depth reaches zone maximum |
+| `multi_zone_behavior` | string | `"fire-all"` | What to do when multiple zones remain at resolution |
+| `tap_window` | int | `700` | Milliseconds to accumulate taps before resolving |
+| `tap_led_mode` | string | `"replace"` | LED feedback mode: `replace` or `accumulate` |
+| `smart_toggle_mode` | string | `"any_off_all_on"` | Multi-relay toggle logic |
+| `animation_presets` | array | `[]` | Named animation preset definitions |
+| `power_relays` | array | `[]` | Relay → LED indicator mapping |
+| `segments` | array | `[]` | Named LED group definitions |
+| `zones` | array | `[]` | Touch zone definitions |
+| `multi` | object | `{}` | Relay actions for multi-touch gesture |
+| `swipe_up` | object | `{}` | Relay actions for swipe up gesture |
+| `swipe_down` | object | `{}` | Relay actions for swipe down gesture |
+
+### `max_tap_behavior` values
+
+| Value | Behaviour at max tap depth |
+|---|---|
+| `fire-cooldown` | Fire immediately, enter cooldown (ignore further taps; each ignored tap restarts the window, so the cooldown ends only after one full window with no taps) |
+| `fire-restart` | Fire immediately, reset state (next tap starts new sequence) |
+| `cancel-cooldown` | Wait for timeout to fire; if exceeded → cancel animation + cooldown (same cooldown rule as above) |
+| `cancel-restart` | Wait for timeout to fire; if exceeded → cancel animation + reset |
+
+### `multi_zone_behavior` values
+
+| Value | Behaviour when multiple zones remain at resolution |
+|---|---|
+| `fire-all` | Fire relay actions and MQTT events for all contending zones |
+| `cancel` | Play cancel animation, fire nothing |
+
+### Zone schema
+
+```json
+{
+  "name": "left",
+  "channels": [1, 2, 3, 4, 5],
+  "tap_enabled": true,
+  "hold_enabled": false,
+  "taps": [
+    {
+      "leds": [8, 17],
+      "color": "#080800",
+      "on": [],
+      "off": [],
+      "toggle": [2]
+    }
+  ],
+  "hold": {
+    "on": [],
+    "off": [],
+    "toggle": []
+  }
+}
+```
+
+- `channels` — hardware touch channels (1–10) that contribute to this zone
+- `taps` — sequential tap configs; index 0 = single tap, index 1 = double tap, etc.
+- Each tap has `leds` (LED feedback), `color`, and `on`/`off`/`toggle` relay lists
+- `hold` — relay actions for a long-press on any channel in this zone
+
+### Segment schema
+
+```json
+{
+  "name": "toplight",
+  "friendly_name": "TopLight",
+  "leds": [32, 31, 30, 29, 28, 27, 26, 25],
+  "color": "#080202",
+  "animation": "scanner_red",
+  "relay": []
+}
+```
+
+- `relay` — list of relay numbers; segment turns on/off with those relays (bidirectional sync)
+- `animation` — preset name for continuous animation; an empty string, `null` or omitted for a static color. Animations stop after about 16.7 minutes (see [Known Limitations](#known-limitations))
+
+### Animation preset schema
+
+```json
+{
+  "name": "startup_spin",
+  "type": "pixel_spin",
+  "colors": ["#000408", "#080000", "#080800", "#000800"],
+  "trail_length": 2,
+  "duration_ms": 1500,
+  "cycles": 1.0,
+  "reverse": false
+}
+```
+
+Type-specific fields match the parameters of each animation factory function in `animations.be`.
+
+---
+
+## Touch Zone System
+
+### Contention model
+
+Each tap is evaluated against all zones simultaneously. A zone **stays in contention** if every tapped channel so far is a member of that zone's `channels` list.
+
+```
+On each tap:
+  contending = [zone for zone in zones
+                if tap_enabled AND all tapped channels ∈ zone.channels]
+
+  if contending is empty → cancel immediately
+
+  eff_max = max(len(zone.taps) for zone in contending)
+
+  if tap_count == eff_max:
+    fire-*: fire immediately; cancel-*: wait for timeout
+
+  if tap_count > eff_max:
+    cancel-*: cancel sequence
+
+On timeout:
+  apply multi_zone_behavior to contending set
+  fire all matching zones at current tap depth
+  if none match → cancel animation
+```
+
+### LED feedback
+
+`_update_tap_leds()` runs after each tap:
+- **replace mode** — clear tap layer, show only current depth's LEDs
+- **accumulate mode** — add current depth's LEDs without clearing; previous taps stay lit
+
+### Hold gesture
+
+Hold bypasses the tap state machine entirely. `_do_hold(channel)` finds zones with `hold_enabled: true` where the channel is a member, applies `multi_zone_behavior`, and fires relay actions + MQTT events.
+
+---
+
+## LED Rendering Pipeline
+
+```
+Background (priority 0)
+  ↓
+Segment layers (priority 21..N+20)  ← static color or kitt_scanner animation
+  ↓
+Power layer (priority 30)           ← relay on/off indicator dots
+  ↓
+Tap layer (priority 100)            ← tap progress feedback
+  ↓
+Effects layer (priority 200)        ← startup/cancel animations
+  ↓
+_flatten() → diff vs last_rendered → _send_frame_to_hardware()
+```
+
+Color storage: segments store colors as HSV `{h, s, v}` in memory. Conversion to hex happens at render time via `helpers.hsv_to_hex`.
+
+---
+
+## MQTT Integration
+
+### Connection
+
+All MQTT discovery and initial state publishing happens in `_mqtt_connected()`, which is scheduled from `init()` via a 1-second timer and retries until `mqtt.connected()` is true. This ensures all discovery messages publish regardless of broker startup order. It runs once per boot or `BrRestart`; it is not re-run on a later MQTT reconnect, so changes to zones or segments are published only after a restart.
+
+### Event entities
+
+Each touch event is published as a separate MQTT event entity via HA MQTT discovery:
+
+- **Discovery topic:** `homeassistant/event/{device_topic}/{event_name}/config`
+- **State topic:** `txu/{device_topic}/event/{event_name}`
+- **Payload:** `{"event_type": "fired"}` (not retained)
+
+Event names are built from zone config: `TAP_{zone_name}_{depth}`, `HOLD_{zone_name}`, plus `MULTI`, `SWIPE_UP`, `SWIPE_DN`. Spaces in zone names become underscores.
+
+### Segment lights
+
+Each segment is published as an HA MQTT light entity:
+
+- **Discovery:** `homeassistant/light/{device_topic}/{segment_id}/config` (unique ID `{device_topic}_segment_{segment_id}`)
+- **Command topic:** `txu/{device_topic}/segment/{segment_id}/set`
+- **State topic:** `txu/{device_topic}/segment/{segment_id}/state`
+- Animated segments use `color_mode: onoff`; static segments use `color_mode: rgb`
+
+HA sends color as full-saturation RGB + separate brightness. The firmware converts to HSV, storing H+S from the RGB and V from brightness.
+
+### Topic sanitization
+
+All user-defined names (zone names, segment names) pass through `helpers.sanitize_topic()` before being used in MQTT topics, replacing spaces with underscores.
+
+---
+
+## Web UI
+
+All pages are served by the `GUI` driver. Routes are registered in `gui.be` via `web_add_handler()`.
+
+| Route | Handler class | Purpose |
+|---|---|---|
+| `/txumain` | `GUIMain` | Dashboard — segment controls, tap/gesture simulation |
+| `/txubasic` | `GUIBasic` | Hardware variant, background color, startup animation, smart toggle |
+| `/txuzones` | `GUIZones` | Touch zone definitions (channels, tap configs, hold configs) |
+| `/txugestures` | `GUIGestures` | Multi-touch, swipe up/down relay actions |
+| `/txuanimations` | `GUIAnimations` | Animation preset library |
+| `/txusegments` | `GUISegments` | LED segment groups, colors, relay links |
+| `/txumain_action` | `GUIMain` | AJAX: segment toggle, tap/gesture simulation, color change |
+| `/txumain_state` | `GUIMain` | AJAX: poll segment states and HSV values |
+
+### UI patterns
+
+- Page titles: `<div style='...'><h3><hr>Title<hr></h3></div>`
+- Fieldset legends: `<legend><b>&nbsp;Text&nbsp;</b></legend>`
+- Color inputs always paired: `type='color'` picker + `type='text'` field with bidirectional `oninput` sync
+- Save: POST to `{route}_save` → redirect to `{route}?saved=1`
+- Add/Remove rows: JavaScript manipulates the DOM; removed items are hidden and their inputs disabled so they're excluded from POST
+
+---
+
+## Build System
+
+### Prerequisites
+
+- Windows with PowerShell (or any OS with a compatible ZIP tool)
+- Berry source files in `src/`
+
+### Build
+
+```powershell
+.\build-tapp.ps1
+```
+
+Or from CMD (the wrapper passes `-ExecutionPolicy Bypass`; running the `.ps1` directly fails on systems where script execution is disabled):
+```cmd
+build-tapp.bat
+```
+
+### What the build script does
+
+1. Reads all `.be` files from `src/` (`txultimate.json` is not a `.be` file, so it is not packaged)
+2. Creates a ZIP archive using **Store compression** (no compression — required by Tasmota's `.tapp` loader)
+3. Writes CRC-32 checksums and a valid ZIP central directory manually (because .NET's `ZipArchive` silently deflates even when `NoCompression` is specified)
+4. Outputs `dist/txultimate.tapp`
+
+### Why uncompressed ZIP?
+
+Tasmota's `.tapp` loader reads files directly from the ZIP stream without decompressing. Any compression method other than Store (method 0) causes a load failure.
+
+---
+
+## Deployment
+
+### Initial installation
+
+1. Build `dist/txultimate.tapp`
+2. Open the Tasmota web interface → **Consoles** → **Manage File System**
+3. Upload `txultimate.tapp`
+4. Upload your `txultimate.json` config file (start from `src/txultimate.json`)
+5. Reboot the device
+
+### Upgrading firmware
+
+1. Build a new `.tapp`
+2. Upload it — it overwrites the old package
+3. `txultimate.json` on the device is untouched
+4. Reboot
+
+### Verifying deployment
+
+In the Tasmota console, a successful load shows:
+```
+TAP: Loaded Tasmota App '/txultimate.tapp'
+```
+
+Then the TX Ultimate web UI is accessible at `http://[device-ip]/txumain`.
+
+### Berry restart (without full reboot)
+
+To reload Berry code without rebooting the device:
+```
+BrRestart
+```
+
+This re-runs `autoexec.be` and reinitialises the full driver stack. Useful during development. After uploading a new `.tapp`, `BrRestart` also loads the new code without a full reboot. It does not reset `tasmota.millis()` or the uptime.
+
+---
+
+## Known Limitations
+
+- **Segment animations expire.** An animated segment runs with a 999999 ms duration (about 16.7 minutes). The layer is then cleared, but the segment still reports ON until it is toggled off and on.
+- **Zone and power-LED edits need a restart for new LEDs.** The tap and power layer masks, and the Home Assistant discovery messages, are built once at start-up. Changes made on the Touch Zones page apply to tap actions immediately, but new LEDs and new event entities appear only after `BrRestart`.
+- **Segment state is not persisted.** All segments start OFF at boot, except relay-linked segments, which follow their relays. Colors set from Home Assistant or the dashboard sliders live in memory only.
+- **Touch frame parsing is lenient.** `poll()` ignores a read that does not start with `AA55`, so a frame split across reads is lost. `_parse_message` does not check the frame length before indexing it.
+- **A zone with `tap_enabled` and an empty `taps` list never fires.**
+- **Discovery JSON is built by string concatenation.** Names containing a double quote are not escaped. `sanitize_topic` only replaces spaces.
+- **Cooldown extends while tapping.** In the cooldown modes, each ignored tap restarts the window.
+
+---
+
+## Development Notes
+
+### Berry language
+
+Berry is a lightweight scripting language designed for embedded systems. Key characteristics relevant to this codebase:
+
+- **No nil coalescing operator** — use ternary: `(val != nil) ? val : default`
+- **`map.find(key, default)`** returns `nil` if the key exists with a null JSON value (not the default) — always coalesce explicitly after `find` for nullable fields
+- **f-strings** support expressions: `` f"text {expr}" ``
+- **`for x : list`** iterates; `continue` and `break` work as expected
+- **Closures** captured with `/args -> expr` syntax
+- **`import`** caches modules; circular imports will fail
+- **`every_50ms()`**, **`mqtt_data()`** etc. are Tasmota Driver callbacks — register the instance with `tasmota.add_driver(self)`
+
+### HSV color model
+
+Segment colors are stored internally as HSV `{h: 0–360, s: 0–100, v: 0–100}`. This allows HA's brightness and color controls to work correctly without rounding errors from repeated RGB↔HSV conversions. Color conversion utilities live in `helpers.be`.
+
+### Tap layer mask
+
+At init, the tap layer is created with a mask covering only the LEDs referenced by any zone's tap configs. This prevents the tap layer from writing to LEDs outside its intended scope. The mask is built once in `init()`, so LEDs added to a zone later (through the Touch Zones page) do not light for tap feedback until `BrRestart`. The power layer mask is built the same way.
+
+### Timing
+
+Never store `tasmota.millis()` plus an offset and test it with `> 0` or `>=`. Berry integers are signed 32-bit, so `millis()` goes negative after about 24.8 days of uptime (and wraps back at about 49.7 days). Use `tasmota.set_timer(ms, callback, id)` for timeouts, or subtract (`now - start`), which stays correct across the wrap. The tap window uses a named native timer for this reason.
+
+### Segment layer priority
+
+Segment priority = `20 + (total_segments - i)`. Segments listed earlier in the config have higher priority and occlude later ones on shared LEDs. This is intentional — the nightlight segment should be last.
+
+### MQTT topic safety
+
+All user-defined strings used in MQTT topics must be passed through `helpers.sanitize_topic()`. This is applied at the point of topic construction (in `_publish_*` and `_send_event`), not upstream at the point of reading config values.
+
+### Adding a new settings field
+
+1. Add `var field_name` to the `Settings` class declaration
+2. Load it in `_load_config()` with `config.find('field_name', default)`
+3. Set it in `_load_defaults()` with the same default
+4. Add it to the `save()` dict
+5. Add it to the relevant GUI page (render + save handler)
+6. Add to `txultimate.json`
+
+### Adding a new animation type
+
+1. Add a factory function `animations.my_type = def(params) return def(elapsed, led_count) ... end end` in `animations.be`
+2. Add a case in `TXUltimate._get_animation_callback()` in `main.be`
+3. Add the type string to the dropdown in `gui_animations.be`
+
+---
+
+## License
+
+Public domain ([Unlicense](LICENSE)). No credit required.
