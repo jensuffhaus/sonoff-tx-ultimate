@@ -1,0 +1,102 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>TX Ultimate Custom Firmware</title>
+  <meta name="description" content="Custom touch, light and Home Assistant software for the Sonoff TX Ultimate smart switch, running on Tasmota.">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header class="site-header">
+    <div class="wrap">
+      <a class="brand" href="index.html">TX <span>Ultimate</span></a>
+      <nav class="site-nav">
+        <a class="active" href="index.html">Home</a>
+        <a href="setup.html">Setup</a>
+        <a href="guide.html">User Guide</a>
+        <a href="home-assistant.html">Home Assistant</a>
+        <a href="help.html">Help</a>
+      </nav>
+    </div>
+  </header>
+
+  <main class="wrap">
+    <section class="hero">
+      <div>
+        <h1>Make your Sonoff TX Ultimate do more</h1>
+        <p class="lead">TX Ultimate is free add-on software for the Sonoff TX Ultimate touch switch. It lets you decide what each tap, double tap, hold and swipe does, and turns the light ring around the switch into lights and animations you control.</p>
+        <p>You set everything up in your web browser. You don't need to write any code.</p>
+        <p>
+          <a class="button" href="setup.html">Set it up</a>
+          <a class="button secondary" href="https://github.com/jensuffhaus/sonoff-tx-ultimate/releases/latest">Download</a>
+        </p>
+      </div>
+      <img src="img/ui-main.png" alt="The TX Ultimate dashboard with light toggles, colour sliders and test buttons">
+    </section>
+
+    <h2>What you can do with it</h2>
+    <div class="cards">
+      <div class="card">
+        <h3>Tap, double tap and hold</h3>
+        <p>Split the touch surface into areas. Each area can do something different for a single tap, a double tap, a triple tap or a long press.</p>
+      </div>
+      <div class="card">
+        <h3>Swipes and multi-touch</h3>
+        <p>Swipe up, swipe down, or touch with two fingers to switch several lights at once.</p>
+      </div>
+      <div class="card">
+        <h3>Light ring you control</h3>
+        <p>Divide the 28 or 32 LEDs into groups, such as a night light or a top light, and give each group its own colour or animation.</p>
+      </div>
+      <div class="card">
+        <h3>Animations</h3>
+        <p>Spinning colours, breathing pulses, strobes, waves and a "Knight Rider" scanner. Use them at start-up, as feedback or as a light effect.</p>
+      </div>
+      <div class="card">
+        <h3>See what is switched on</h3>
+        <p>LEDs next to each switch can light up when that relay is on, so you can see at a glance what is running.</p>
+      </div>
+      <div class="card">
+        <h3>Works with Home Assistant</h3>
+        <p>Every tap, hold and swipe shows up in Home Assistant by itself, ready to use in automations. The LED groups appear as lights.</p>
+      </div>
+    </div>
+
+    <h2>What you need</h2>
+    <ul>
+      <li>A <strong>Sonoff TX Ultimate</strong> switch (EU/86 with 28 LEDs or US/120 with 32 LEDs).</li>
+      <li>The switch must run <a href="https://tasmota.github.io/docs/">Tasmota</a>, a free replacement for the original Sonoff software. If yours still runs the Sonoff software, the <a href="setup.html#tasmota">setup guide</a> explains what to do.</li>
+      <li>A computer, tablet or phone with a web browser on the same network as the switch.</li>
+      <li>Optional: <strong>Home Assistant</strong> with an MQTT broker, if you want to use the switch in automations.</li>
+    </ul>
+
+    <h2>How it works, in short</h2>
+    <p>The software is a small app that runs inside Tasmota on the switch. You copy two files onto the switch: the app itself (<code>txultimate.tapp</code>) and its settings file (<code>txultimate.json</code>). After a restart, a new <strong>TX Ultimate</strong> button appears on the switch's web page. Behind that button you find the dashboard and all the settings pages.</p>
+    <p>Your settings live in their own file, so they are kept when you install a newer version of the app.</p>
+
+    <div class="cards">
+      <a class="card" href="setup.html" style="text-decoration:none">
+        <h3>1. Setup &rarr;</h3>
+        <p>Install the app on your switch, step by step.</p>
+      </a>
+      <a class="card" href="guide.html" style="text-decoration:none">
+        <h3>2. User Guide &rarr;</h3>
+        <p>Learn every settings page and how to build your own layout.</p>
+      </a>
+      <a class="card" href="home-assistant.html" style="text-decoration:none">
+        <h3>3. Home Assistant &rarr;</h3>
+        <p>Use taps and swipes to trigger automations.</p>
+      </a>
+    </div>
+  </main>
+
+  <footer class="site-footer">
+    <div class="wrap">
+      TX Ultimate custom firmware is open source. Source code, downloads and issue reports are on
+      <a href="https://github.com/jensuffhaus/sonoff-tx-ultimate">GitHub</a>.
+      Not affiliated with Sonoff/ITEAD or the Tasmota project.
+    </div>
+  </footer>
+</body>
+</html>

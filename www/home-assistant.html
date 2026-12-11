@@ -1,0 +1,97 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Home Assistant – TX Ultimate Custom Firmware</title>
+  <meta name="description" content="Use TX Ultimate taps, holds, swipes and LED segments in Home Assistant.">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header class="site-header">
+    <div class="wrap">
+      <a class="brand" href="index.html">TX <span>Ultimate</span></a>
+      <nav class="site-nav">
+        <a href="index.html">Home</a>
+        <a href="setup.html">Setup</a>
+        <a href="guide.html">User Guide</a>
+        <a class="active" href="home-assistant.html">Home Assistant</a>
+        <a href="help.html">Help</a>
+      </nav>
+    </div>
+  </header>
+
+  <main class="wrap">
+    <h1>Home Assistant</h1>
+    <p class="lead">The switch announces itself to Home Assistant. Every tap, hold and swipe becomes an event you can use in automations, and every LED segment becomes a light.</p>
+
+    <h2 id="connect">Connect the switch</h2>
+    <p>The switch talks to Home Assistant through <strong>MQTT</strong>, a messaging service that many smart home devices use.</p>
+    <ol class="steps">
+      <li><strong>Set up MQTT in Home Assistant</strong>
+        If you have not done so yet, install the <strong>Mosquitto broker</strong> add-on and the <strong>MQTT</strong> integration. See the <a href="https://www.home-assistant.io/integrations/mqtt/">Home Assistant MQTT guide</a>.</li>
+      <li><strong>Enter the MQTT details on the switch</strong>
+        On the switch's web page, go to <strong>Configuration</strong> &rarr; <strong>MQTT</strong>. Enter the address of your Home Assistant as <strong>Host</strong>, plus the MQTT <strong>User</strong> and <strong>Password</strong>. Click <strong>Save</strong>.</li>
+      <li><strong>Wait for the restart</strong>
+        The switch restarts and connects. A small <strong>MQTT</strong> badge appears in the top right corner of the Tasmota main page.</li>
+    </ol>
+    <p>That is all. You don't need to add anything to Home Assistant by hand. The new entities appear under <strong>Settings</strong> &rarr; <strong>Devices &amp; services</strong> &rarr; <strong>MQTT</strong>.</p>
+
+    <h2 id="events">Touch events</h2>
+    <p>Each touch action you have set up gets its own event entity. The names follow the zone names you chose:</p>
+    <table>
+      <tr><th>What you do</th><th>Event entity in Home Assistant</th></tr>
+      <tr><td>Single tap on zone "left"</td><td><code>event.[device]_tap_left_1</code></td></tr>
+      <tr><td>Double tap on zone "left"</td><td><code>event.[device]_tap_left_2</code></td></tr>
+      <tr><td>Hold on zone "left"</td><td><code>event.[device]_hold_left</code></td></tr>
+      <tr><td>Two-finger touch</td><td><code>event.[device]_multi</code></td></tr>
+      <tr><td>Swipe up</td><td><code>event.[device]_swipe_up</code></td></tr>
+      <tr><td>Swipe down</td><td><code>event.[device]_swipe_dn</code></td></tr>
+    </table>
+    <p><code>[device]</code> is the name of your switch in Home Assistant. Spaces in zone names become underscores.</p>
+    <div class="note">
+      <p>Tap and hold events only appear for zones you have set up. A zone with three taps creates three tap events, and a hold event only exists if <strong>Hold</strong> is ticked. The multi-touch and swipe events always exist. Changes appear in Home Assistant after the switch restarts.</p>
+    </div>
+
+    <h3>Use an event in an automation</h3>
+    <ol class="steps">
+      <li><strong>Create an automation</strong>
+        In Home Assistant, go to <strong>Settings</strong> &rarr; <strong>Automations &amp; scenes</strong> and click <strong>Create automation</strong>.</li>
+      <li><strong>Choose the trigger</strong>
+        Click <strong>Add trigger</strong>, choose <strong>Entity</strong> &rarr; <strong>State</strong>, and pick the event, for example <em>tap left 2</em>. Leave "From" and "To" empty, so it triggers every time the event fires.</li>
+      <li><strong>Add the action</strong>
+        Choose what should happen, for example turning on a scene or closing the blinds, and save.</li>
+    </ol>
+    <p>The switch can do both at the same time: switch its own relays and send the event. If you leave the relay boxes empty for an action, it only sends the event.</p>
+
+    <h3>Let Home Assistant handle everything</h3>
+    <p>If you want Home Assistant to decide what every touch does, turn on Tasmota's <strong>SetOption114</strong>. Then taps and holds no longer switch the relays and only send events. To turn it on, open <strong>Tools</strong> &rarr; <strong>Console</strong> on the switch and type:</p>
+    <pre><code>SetOption114 1</code></pre>
+    <p>Type <code>SetOption114 0</code> to turn it off again.</p>
+    <div class="warn">
+      <p>SetOption114 is a Tasmota setting and also changes how Tasmota handles physical switch inputs. Only use it if you want all logic in Home Assistant.</p>
+    </div>
+
+    <h2 id="lights">LED segments as lights</h2>
+    <p>Each LED segment appears as a light, named after its <strong>Friendly Name</strong>.</p>
+    <ul>
+      <li><strong>Segments with a fixed colour</strong> can be switched on and off, dimmed and given any colour.</li>
+      <li><strong>Animated segments</strong> can only be switched on and off.</li>
+      <li>Segments linked to a relay also switch that relay.</li>
+    </ul>
+    <p>A colour set from Home Assistant lasts until the switch restarts. To keep a colour permanently, set it on the <a href="guide.html#segments">LED Segments</a> page.</p>
+    <p>Ideas: use a segment as a status light (red when the alarm is on, green when the door is locked), or switch on a dim night light at bedtime.</p>
+
+    <h2 id="cleanup">After renaming zones or segments</h2>
+    <p>The switch tells Home Assistant about its entities once after every restart. After renaming or adding zones or segments, restart the switch. Old entities with the previous names may remain in Home Assistant. You can remove them on the MQTT device page in Home Assistant, or see <a href="help.html#stale">the help page</a>.</p>
+  </main>
+
+  <footer class="site-footer">
+    <div class="wrap">
+      TX Ultimate custom firmware is open source. Source code, downloads and issue reports are on
+      <a href="https://github.com/jensuffhaus/sonoff-tx-ultimate">GitHub</a>.
+      Not affiliated with Sonoff/ITEAD or the Tasmota project.
+    </div>
+  </footer>
+</body>
+</html>

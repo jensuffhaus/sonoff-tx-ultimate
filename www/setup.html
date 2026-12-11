@@ -1,0 +1,163 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Setup – TX Ultimate Custom Firmware</title>
+  <meta name="description" content="Step-by-step guide to installing the TX Ultimate app on a Sonoff TX Ultimate running Tasmota.">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header class="site-header">
+    <div class="wrap">
+      <a class="brand" href="index.html">TX <span>Ultimate</span></a>
+      <nav class="site-nav">
+        <a href="index.html">Home</a>
+        <a class="active" href="setup.html">Setup</a>
+        <a href="guide.html">User Guide</a>
+        <a href="home-assistant.html">Home Assistant</a>
+        <a href="help.html">Help</a>
+      </nav>
+    </div>
+  </header>
+
+  <main class="wrap">
+    <h1>Setup</h1>
+    <p class="lead">This guide takes you from a switch running Tasmota to a working TX Ultimate setup. It takes about 15 minutes.</p>
+
+    <div class="toc" id="contents">
+      <strong>On this page</strong>
+      <ul>
+        <li><a href="#tasmota">Before you start: Tasmota</a></li>
+        <li><a href="#template">Step 1: Apply the TX Ultimate template</a></li>
+        <li><a href="#download">Step 2: Download the app</a></li>
+        <li><a href="#upload">Step 3: Copy the files to the switch</a></li>
+        <li><a href="#restart">Step 4: Restart</a></li>
+        <li><a href="#variant">Step 5: Choose your hardware variant</a></li>
+        <li><a href="#test">Step 6: Test it</a></li>
+        <li><a href="#update">Updating to a new version</a></li>
+      </ul>
+    </div>
+
+    <h2 id="tasmota">Before you start: Tasmota</h2>
+    <p>The TX Ultimate app runs inside <strong>Tasmota</strong>, free software that replaces the original Sonoff software on the switch. Your switch needs a <strong>Tasmota 32</strong> version for ESP32 chips. The standard <code>tasmota32</code> version already includes the "Berry" scripting the app needs.</p>
+    <p>If your switch already shows the Tasmota web page when you type its address into a browser, skip to <a href="#template">Step 1</a>.</p>
+    <p>If your switch still runs the original Sonoff software, Tasmota has to be installed first. On the TX Ultimate this usually means opening the switch and connecting it to a computer with a USB-to-serial adapter. The Tasmota project explains how:</p>
+    <ul>
+      <li><a href="https://tasmota.github.io/docs/Getting-Started/">Tasmota: Getting Started</a></li>
+      <li><a href="https://tasmota.github.io/install/">Tasmota Web Installer</a> (installs Tasmota from your browser once the switch is connected)</li>
+      <li><a href="https://templates.blakadder.com/">Tasmota device templates</a> (search for "TX Ultimate")</li>
+    </ul>
+    <div class="warn">
+      <p><strong>Safety first.</strong> The TX Ultimate is connected to mains electricity. Never open it or connect anything to it while it is wired to the mains. If you are not comfortable doing this, ask someone with electrical experience.</p>
+    </div>
+
+    <h2 id="template">Step 1: Apply the TX Ultimate template</h2>
+    <p>A template tells Tasmota which part of the switch is connected where: the relays, the touch surface and the LEDs. If you already applied the TX Ultimate template, skip this step.</p>
+    <ol class="steps">
+      <li><strong>Open the Tasmota console</strong>
+        Open the switch's web page by typing its address into your browser, for example <code>http://192.168.1.50</code> (your switch has its own address, which you can find in your router's device list). Click <strong>Tools</strong>, then <strong>Console</strong>. In older Tasmota versions this menu is called <strong>Consoles</strong>.</li>
+      <li><strong>Paste this command</strong>
+        Copy the whole line below, paste it into the command box at the bottom of the console and press Enter.
+        <pre><code>Backlog Template {"NAME":"TX Ultimate 4","ARCH":"ESP32","GPIO":[0,0,0,0,0,3872,0,0,0,1376,0,0,0,225,224,3232,0,480,3200,227,0,0,3840,226,0,0,0,0,228,229,230,231,0,0,0,0],"FLAG":0,"BASE":1}; Module 0</code></pre>
+      </li>
+      <li><strong>Wait for the restart</strong>
+        The switch restarts by itself. After about 30 seconds, reload its web page. You should now see four <strong>Toggle</strong> buttons.</li>
+    </ol>
+
+    <h2 id="download">Step 2: Download the app</h2>
+    <ol class="steps">
+      <li><strong>Go to the download page</strong>
+        Open the <a href="https://github.com/jensuffhaus/sonoff-tx-ultimate/releases/latest">latest release on GitHub</a>.</li>
+      <li><strong>Download the zip file</strong>
+        Under <strong>Assets</strong>, click the file named <code>txultimate-v….zip</code> (for example <code>txultimate-v1.0.0.zip</code>).</li>
+      <li><strong>Unzip it</strong>
+        On Windows, right-click the file and choose <strong>Extract All</strong>. On a Mac, double-click it. You now have two files:
+        <ul>
+          <li><code>txultimate.tapp</code>: the app itself</li>
+          <li><code>txultimate.json</code>: a ready-made starting configuration</li>
+        </ul>
+      </li>
+    </ol>
+
+    <h2 id="upload">Step 3: Copy the files to the switch</h2>
+    <ol class="steps">
+      <li><strong>Open the file manager</strong>
+        On the switch's web page, click <strong>Tools</strong> and then <strong>Manage File System</strong> (in older Tasmota versions: <strong>Consoles</strong> &rarr; <strong>Manage File System</strong>).</li>
+      <li><strong>Upload the app</strong>
+        Click <strong>Choose File</strong>, select <code>txultimate.tapp</code> and click <strong>Upload</strong>.</li>
+      <li><strong>Upload the settings</strong>
+        Do the same for <code>txultimate.json</code>. Both files should now be in the file list.</li>
+    </ol>
+    <div class="note">
+      <p>Keep the file names exactly as they are. The app only finds its settings if the file is called <code>txultimate.json</code>.</p>
+    </div>
+
+    <h2 id="restart">Step 4: Restart</h2>
+    <p>Go back to the <strong>Main Menu</strong> and click <strong>Restart</strong>, then confirm. After the restart, the LED ring plays a short start-up animation and a new <strong>TX Ultimate</strong> button appears on the main page.</p>
+
+    <div class="with-shot">
+      <div>
+        <p>Click <strong>TX Ultimate</strong> to open the dashboard. You can also go there directly with <code>http://[your-switch-address]/txumain</code>.</p>
+        <p>If the button does not appear, see <a href="help.html#no-button">the help page</a>.</p>
+      </div>
+      <figure class="shot">
+        <div class="frame"><img src="img/ui-home.png" alt="Tasmota main page with the TX Ultimate button"></div>
+        <figcaption>The Tasmota main page with the new <strong>TX Ultimate</strong> button.</figcaption>
+      </figure>
+    </div>
+
+    <h2 id="variant">Step 5: Choose your hardware variant</h2>
+    <p>Do this before you change anything else, because the LED numbers depend on it.</p>
+    <ol class="steps">
+      <li><strong>Open Basic Settings</strong>
+        From the dashboard, click <strong>Basic Settings</strong>.</li>
+      <li><strong>Select your model</strong>
+        Under <strong>Hardware Variant</strong>, choose <strong>EU/86 Variant (28 LEDs)</strong> for the square European model, or <strong>US/120 Variant (32 LEDs)</strong> for the rectangular US model.</li>
+      <li><strong>Save</strong>
+        Click the green <strong>Save</strong> button.</li>
+    </ol>
+    <p>If the dashboard shows a red warning about the LED configuration, this step has not been done yet.</p>
+
+    <h2 id="test">Step 6: Test it</h2>
+    <p>The starting configuration already does something useful, so you can try it straight away:</p>
+    <table>
+      <tr><th>Do this</th><th>What happens</th></tr>
+      <tr><td>Single tap on the left half</td><td>Switches relay 2 on or off</td></tr>
+      <tr><td>Double tap on the left half</td><td>Switches relay 1 on or off</td></tr>
+      <tr><td>Single tap on the right half</td><td>Switches relay 1 on or off</td></tr>
+      <tr><td>Double tap on the right half</td><td>Switches relay 2 on or off</td></tr>
+      <tr><td>Swipe up</td><td>Turns relays 1 and 2 on</td></tr>
+      <tr><td>Swipe down</td><td>Turns relays 1 and 2 off</td></tr>
+      <tr><td>Touch with two fingers</td><td>Switches the Tasmota light (number 5) on or off</td></tr>
+    </table>
+    <p>Which half counts as "left" depends on how the switch is mounted. The starting configuration uses touch areas 1 to 5 for one half and 6 to 10 for the other.</p>
+    <p>On the dashboard you also find four light groups (Night Light, Top Light, Bottom Light, Side Light) that you can switch on and off, plus <strong>Tap Simulation</strong> buttons that act as if you had touched the switch.</p>
+    <p>Now read the <a href="guide.html">User Guide</a> to make the switch work the way you want.</p>
+
+    <h2 id="update">Updating to a new version</h2>
+    <ol class="steps">
+      <li><strong>Download the new release</strong>
+        Get the new zip file from the <a href="https://github.com/jensuffhaus/sonoff-tx-ultimate/releases/latest">releases page</a> and unzip it.</li>
+      <li><strong>Upload only the app</strong>
+        In <strong>Manage File System</strong>, upload the new <code>txultimate.tapp</code>. It replaces the old one.
+        <strong>Do not</strong> upload the new <code>txultimate.json</code>, or your own settings will be replaced by the starting configuration.</li>
+      <li><strong>Restart</strong>
+        Restart the switch from the Main Menu.</li>
+    </ol>
+    <div class="note">
+      <p><strong>Tip:</strong> Before making big changes, download a backup of your settings. In <strong>Manage File System</strong>, click the download icon next to <code>txultimate.json</code>.</p>
+    </div>
+  </main>
+
+  <a class="to-contents" href="#contents">&uarr; Contents</a>
+
+  <footer class="site-footer">
+    <div class="wrap">
+      TX Ultimate custom firmware is open source. Source code, downloads and issue reports are on
+      <a href="https://github.com/jensuffhaus/sonoff-tx-ultimate">GitHub</a>.
+      Not affiliated with Sonoff/ITEAD or the Tasmota project.
+    </div>
+  </footer>
+</body>
+</html>

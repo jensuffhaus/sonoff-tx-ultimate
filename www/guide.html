@@ -1,0 +1,324 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>User Guide – TX Ultimate Custom Firmware</title>
+  <meta name="description" content="How to use every page of the TX Ultimate app: dashboard, basic settings, touch zones, gestures, animations and LED segments.">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header class="site-header">
+    <div class="wrap">
+      <a class="brand" href="index.html">TX <span>Ultimate</span></a>
+      <nav class="site-nav">
+        <a href="index.html">Home</a>
+        <a href="setup.html">Setup</a>
+        <a class="active" href="guide.html">User Guide</a>
+        <a href="home-assistant.html">Home Assistant</a>
+        <a href="help.html">Help</a>
+      </nav>
+    </div>
+  </header>
+
+  <main class="wrap">
+    <h1>User Guide</h1>
+    <p class="lead">Everything is set up from the switch's web page. This guide explains each page, field by field, and ends with a few ready-made examples.</p>
+
+    <div class="toc" id="contents">
+      <strong>On this page</strong>
+      <ul>
+        <li><a href="#basics">The basic ideas</a></li>
+        <li><a href="#saving">Saving and when changes apply</a></li>
+        <li><a href="#dashboard">Dashboard</a></li>
+        <li><a href="#basic-settings">Basic Settings</a></li>
+        <li><a href="#zones">Touch Zones</a></li>
+        <li><a href="#gestures">Gestures</a></li>
+        <li><a href="#animations">Animations</a></li>
+        <li><a href="#segments">LED Segments</a></li>
+        <li><a href="#examples">Examples</a></li>
+      </ul>
+    </div>
+
+    <h2 id="basics">The basic ideas</h2>
+    <p>A few words come up on every page. Once you know them, the rest is easy.</p>
+    <dl>
+      <dt>Touch channels (1 to 10)</dt>
+      <dd>The touch surface is divided into 10 small areas called channels. The switch reports which channel you touched. The starting configuration uses channels 1 to 5 for one half of the surface and 6 to 10 for the other.</dd>
+      <dt>LEDs (1 to 28, or 1 to 32)</dt>
+      <dd>The light ring around the switch is made of single LEDs, each with a number. The EU model has 28, the US model has 32. Whenever a page asks for "LEDs", you type their numbers separated by commas, for example <code>1,24</code>.</dd>
+      <dt>Relays (1 to 4) and the light (5)</dt>
+      <dd>Relays are the switches inside the TX Ultimate that turn your lamps on and off. Wherever you see the checkboxes <strong>1 2 3 4 5</strong>, numbers 1 to 4 are the relays. Number 5 is Tasmota's own light, the LED ring as a whole (shown as <strong>T5</strong> on the Tasmota main page).</dd>
+      <dt>On, Off and Toggle</dt>
+      <dd><strong>On</strong> always switches on, <strong>Off</strong> always switches off, and <strong>Toggle</strong> switches to the opposite of what it is now.</dd>
+      <dt>Colours</dt>
+      <dd>Colours are written as <code>#rrggbb</code> (red, green, blue), and you can also pick them with the colour box next to the field. The LEDs are very bright, so the starting configuration uses very dark colours such as <code>#080000</code> (a soft red). Start low and increase if needed.</dd>
+      <dt>Zone</dt>
+      <dd>A group of channels that acts like one button, for example "left half" or "top". You decide what a single tap, double tap or hold on a zone does.</dd>
+      <dt>Segment</dt>
+      <dd>A named group of LEDs that works like a lamp of its own, for example a night light. You can switch it on and off and give it a colour or an animation.</dd>
+      <dt>Animation preset</dt>
+      <dd>A saved light effect with a name, such as "Scanner Red". You create presets once and then choose them on other pages.</dd>
+    </dl>
+    <div class="note">
+      <p><strong>Finding LED numbers.</strong> The easiest way to find out where an LED sits is to try it. Create a test segment on the <a href="#segments">LED Segments</a> page with one or two LED numbers, save, and switch it on from the dashboard. Change the numbers until you have found the spot you want.</p>
+    </div>
+
+    <h2 id="saving">Saving and when changes apply</h2>
+    <ul>
+      <li>Every settings page has a green <strong>Save</strong> button at the bottom. Changes are lost if you leave the page without saving.</li>
+      <li>Settings are stored in <code>txultimate.json</code> on the switch and survive restarts and app updates.</li>
+      <li>Most changes work straight away. Two kinds need a restart of the switch: <strong>new LEDs</strong> in touch zones or relay indicators, and <strong>new or renamed zones</strong> that should appear in Home Assistant.</li>
+      <li>Use the buttons at the bottom of each page (<strong>TX Ultimate</strong>, <strong>Basic Settings</strong>, <strong>Gestures</strong>, and so on) to move between pages. <strong>Main Menu</strong> takes you back to Tasmota.</li>
+    </ul>
+
+    <h2 id="dashboard">Dashboard</h2>
+    <div class="with-shot">
+      <div>
+        <p>The dashboard opens when you click <strong>TX Ultimate</strong> on the Tasmota main page. Use it to control your LED segments and to test your touch settings without touching the switch.</p>
+        <h3>Segment buttons</h3>
+        <p>Each LED segment has a button such as <strong>Night Light OFF</strong>. Click it to switch the segment on or off. A bright button means the segment is on.</p>
+        <p>Segments with a fixed colour have three sliders below the button:</p>
+        <ul>
+          <li><strong>Colour</strong> (rainbow slider): picks the colour.</li>
+          <li><strong>Saturation</strong>: from pale to full colour.</li>
+          <li><strong>Brightness</strong>: from dark to bright.</li>
+        </ul>
+        <p>Slider changes apply immediately, but they are not saved. After a restart the segment returns to the colour set on the LED Segments page.</p>
+        <p>Animated segments have no sliders and show "(Animated)". Segments linked to a relay show "(Linked Relays: …)".</p>
+        <h3>Tap Simulation</h3>
+        <p>For every zone you get buttons like <strong>Single</strong>, <strong>Double</strong> and <strong>&gt; Max</strong>. They act exactly as if you had tapped the switch that many times. <strong>&gt; Max</strong> taps once more than the zone is set up for, so you can see what happens when someone taps too often.</p>
+        <h3>Gesture Simulation</h3>
+        <p><strong>Hold</strong>, <strong>Swipe Up</strong>, <strong>Multi</strong> and <strong>Swipe Down</strong> test your gestures the same way.</p>
+      </div>
+      <figure class="shot">
+        <div class="frame"><img src="img/ui-main.png" alt="TX Ultimate dashboard"></div>
+        <figcaption>The dashboard. Scroll inside the picture to see all of it.</figcaption>
+      </figure>
+    </div>
+
+    <h2 id="basic-settings">Basic Settings</h2>
+    <div class="with-shot">
+      <div>
+        <h3>Hardware Variant</h3>
+        <p>Choose <strong>EU/86 (28 LEDs)</strong> or <strong>US/120 (32 LEDs)</strong> to match your switch. Set this first, because all LED numbers depend on it.</p>
+        <h3>LED Background Color</h3>
+        <p>The colour of every LED that nothing else is using. Leave it at <code>#000000</code> (off), or choose a very dark colour for a faint glow.</p>
+        <h3>Startup Animation</h3>
+        <p>An animation that plays once when the switch starts. Choose <strong>None</strong> for no animation.</p>
+        <h3>Smart Toggle Mode</h3>
+        <p>This matters when one tap toggles several relays at once and some are on while others are off. It decides whether they all go on or all go off.</p>
+        <table>
+          <tr><th>Mode</th><th>What it does</th></tr>
+          <tr><td>Any Off &rarr; All On (default)</td><td>If any relay is off, all go on. Only when all are on do they all go off.</td></tr>
+          <tr><td>Majority Off &rarr; All On</td><td>If half or more are off, all go on. Otherwise all go off.</td></tr>
+          <tr><td>Majority On &rarr; All Off</td><td>If half or more are on, all go off. Otherwise all go on.</td></tr>
+          <tr><td>Any On &rarr; All Off</td><td>If any relay is on, all go off. Only when all are off do they all go on.</td></tr>
+          <tr><td>Independent Toggle</td><td>Each relay simply flips on its own.</td></tr>
+        </table>
+        <h3>Relay 1 to 4 (status LEDs)</h3>
+        <p>Each relay can light up some LEDs to show its state, usually the LEDs next to that switch.</p>
+        <ul>
+          <li><strong>LEDs</strong>: the LED numbers to use, for example <code>1,24</code>.</li>
+          <li><strong>On Color</strong>: colour while the relay is on.</li>
+          <li><strong>Off Color</strong>: colour while the relay is off.</li>
+        </ul>
+        <p>Leave a colour field empty to keep those LEDs dark in that state. After adding new LED numbers here, restart the switch.</p>
+      </div>
+      <figure class="shot">
+        <div class="frame"><img src="img/ui-basic.png" alt="Basic Settings page"></div>
+        <figcaption>Basic Settings.</figcaption>
+      </figure>
+    </div>
+
+    <h2 id="zones">Touch Zones</h2>
+    <div class="with-shot">
+      <div>
+        <p>Touch zones decide what tapping and holding does. Think of each zone as a virtual button made of one or more touch channels.</p>
+
+        <h3>General settings</h3>
+        <dl>
+          <dt>Tap Window</dt>
+          <dd>How long the switch waits after your last tap to see if another tap follows, in milliseconds (100 to 2000). The default is 700, a little under a second. Make it longer if your double taps are counted as two single taps. Make it shorter if the switch feels slow to react.</dd>
+          <dt>Max Tap Behavior</dt>
+          <dd>What happens when someone taps more often than a zone is set up for. See the table below.</dd>
+          <dt>Multi-Zone Behavior</dt>
+          <dd>What happens when your taps fit more than one zone (zones can share channels). <strong>Fire All Zones</strong> runs every matching zone. <strong>Cancel (Ambiguous)</strong> plays the cancel animation and does nothing.</dd>
+          <dt>Tap LED Feedback</dt>
+          <dd><strong>Replace</strong> lights only the LEDs of the current tap. <strong>Accumulate (build up)</strong> adds each tap's LEDs to the previous ones, so you can see how many times you have tapped.</dd>
+          <dt>Cancel Animation</dt>
+          <dd>The animation that plays when a tap sequence is cancelled. A short red strobe works well.</dd>
+        </dl>
+
+        <table>
+          <tr><th>Max Tap Behavior</th><th>What happens</th></tr>
+          <tr><td>Fire + Restart</td><td>The action runs as soon as the last configured tap is reached. The next tap starts fresh. Fastest response.</td></tr>
+          <tr><td>Fire + Cooldown</td><td>Same as above, but further taps are ignored until you stop tapping for one full tap window.</td></tr>
+          <tr><td>Cancel + Restart</td><td>The switch waits for the tap window to end before acting. If you tap too often, nothing happens, the cancel animation plays and you can try again straight away.</td></tr>
+          <tr><td>Cancel + Cooldown</td><td>Like Cancel + Restart, but after cancelling, taps are ignored until you stop tapping for one full tap window.</td></tr>
+        </table>
+
+        <h3>Setting up a zone</h3>
+        <p>Click <strong>+ Add Zone</strong> and fill in:</p>
+        <dl>
+          <dt>Name</dt>
+          <dd>A short name like <code>left</code>, <code>top</code> or <code>full</code>. Home Assistant uses it in event names.</dd>
+          <dt>Channels</dt>
+          <dd>The touch channels that belong to this zone, separated by commas, for example <code>1,2,3,4,5</code>. Use <code>1,2,3,4,5,6,7,8,9,10</code> for the whole surface.</dd>
+          <dt>Mode</dt>
+          <dd>Tick <strong>Tap</strong>, <strong>Hold</strong> or both.</dd>
+        </dl>
+
+        <h3>Taps</h3>
+        <p>Click <strong>+ Add Tap</strong> once for each tap count you want. <strong>Tap 1</strong> is a single tap, <strong>Tap 2</strong> a double tap, <strong>Tap 3</strong> a triple tap, and so on. Each tap has:</p>
+        <ul>
+          <li><strong>LEDs</strong> and <strong>Color</strong>: LEDs that light up briefly as feedback when this tap is counted.</li>
+          <li><strong>On / Off / Toggle</strong>: the relays to switch when this tap count is the final one.</li>
+        </ul>
+        <p>A zone with <strong>Tap</strong> ticked must have at least one tap, otherwise it never does anything.</p>
+
+        <h3>Hold</h3>
+        <p>When <strong>Hold</strong> is ticked, extra <strong>On / Off / Toggle</strong> boxes appear. They run when you press and hold anywhere in the zone.</p>
+
+        <h3>How the switch picks a zone</h3>
+        <p>While you tap, the switch keeps every zone that contains all the channels you have tapped so far. When the tap window ends, the remaining zone runs. If you tap a channel that is not in a zone, that zone drops out.</p>
+        <p>This lets you combine zones. For example, "left" (1 to 5), "right" (6 to 10) and "full" (1 to 10). A tap on the left half matches both "left" and "full", so with <strong>Fire All Zones</strong> both run. If you want only one to run, give them different tap counts: single taps on "left" and "right", double tap on "full".</p>
+        <p>A zone with only <strong>Hold</strong> ticked never takes part in tap counting.</p>
+      </div>
+      <figure class="shot">
+        <div class="frame"><img src="img/ui-zones.png" alt="Touch Zones page"></div>
+        <figcaption>Touch Zones with three zones: Top, Bottom and Full.</figcaption>
+      </figure>
+    </div>
+
+    <h2 id="gestures">Gestures</h2>
+    <div class="with-shot">
+      <div>
+        <p>Gestures work on the whole touch surface, no matter where you touch.</p>
+        <dl>
+          <dt>Multi-Touch</dt>
+          <dd>Touching the surface with two or more fingers at the same time.</dd>
+          <dt>Swipe Up</dt>
+          <dd>Sliding one finger upwards across the surface.</dd>
+          <dt>Swipe Down</dt>
+          <dd>Sliding one finger downwards across the surface.</dd>
+        </dl>
+        <p>For each gesture, tick the relays to switch <strong>On</strong>, <strong>Off</strong> or <strong>Toggle</strong>. A common setup is "swipe up turns all lights on, swipe down turns them all off".</p>
+        <p>Leave all boxes empty if you only want to use a gesture in Home Assistant.</p>
+      </div>
+      <figure class="shot">
+        <div class="frame"><img src="img/ui-gestures.png" alt="Gestures page"></div>
+        <figcaption>Gestures.</figcaption>
+      </figure>
+    </div>
+
+    <h2 id="animations">Animations</h2>
+    <div class="with-shot">
+      <div>
+        <p>Here you create named light effects (presets). After saving, their names appear in the <strong>Startup Animation</strong>, <strong>Cancel Animation</strong> and segment <strong>Animation</strong> lists.</p>
+        <p>Click <strong>+ Add Preset</strong>, give it a <strong>Name</strong>, choose a <strong>Type</strong> and fill in the fields that appear.</p>
+        <table>
+          <tr><th>Type</th><th>What it looks like</th><th>Settings</th></tr>
+          <tr><td>Pixel Fill</td><td>LEDs light up one after another until the ring is full.</td><td>Colours (one or more), duration, reverse direction</td></tr>
+          <tr><td>Pixel Spin</td><td>Coloured sections spin around the ring with soft blends between them.</td><td>Colours, trail length, duration, number of turns (cycles), reverse</td></tr>
+          <tr><td>Pulse</td><td>Slow breathing: fades in and out.</td><td>Colour, lowest and highest brightness, duration, cycles</td></tr>
+          <tr><td>Strobe</td><td>Hard on/off flashes.</td><td>Colour, number of flashes, duration, duty cycle</td></tr>
+          <tr><td>Wave</td><td>A wave of light travels around the ring.</td><td>Colour, wave length, duration, reverse</td></tr>
+          <tr><td>KITT Scanner</td><td>A light sweeps back and forth with a fading tail, like the car in Knight Rider.</td><td>Colour, trail length, speed (milliseconds per LED)</td></tr>
+        </table>
+        <dl>
+          <dt>Colors (comma-separated)</dt>
+          <dd>Several colours separated by commas, for example <code>#000408,#080000,#080800,#000800</code>.</dd>
+          <dt>Duration (ms)</dt>
+          <dd>How long the effect lasts, in milliseconds. 1000 is one second.</dd>
+          <dt>Cycles</dt>
+          <dd>How many times the effect repeats in that time.</dd>
+          <dt>Trail Length</dt>
+          <dd>How many LEDs the fading tail is long.</dd>
+          <dt>Duty Cycle</dt>
+          <dd>For strobes: how much of each flash the light is on. <code>0.3</code> means on for 30% of the time.</dd>
+        </dl>
+        <div class="note"><p>If you rename a preset, choose it again everywhere it was used.</p></div>
+      </div>
+      <figure class="shot">
+        <div class="frame"><img src="img/ui-animations.png" alt="Animations page"></div>
+        <figcaption>Animations with five presets.</figcaption>
+      </figure>
+    </div>
+
+    <h2 id="segments">LED Segments</h2>
+    <div class="with-shot">
+      <div>
+        <p>Segments turn groups of LEDs into lights of their own. Each segment gets a button on the dashboard and a light in Home Assistant.</p>
+        <p>Click <strong>+ Add Segment</strong> and fill in:</p>
+        <dl>
+          <dt>Name</dt>
+          <dd>An internal name without spaces, for example <code>nightlight</code>.</dd>
+          <dt>Friendly Name</dt>
+          <dd>The name shown on the dashboard and in Home Assistant, for example <code>Night Light</code>.</dd>
+          <dt>LEDs</dt>
+          <dd>The LED numbers in this segment. The KITT Scanner animation sweeps through the LEDs in the order you type them.</dd>
+          <dt>Color</dt>
+          <dd>The colour of the segment when it is on.</dd>
+          <dt>Animation</dt>
+          <dd>Leave empty for a steady colour, or choose a preset to animate the segment while it is on.</dd>
+          <dt>Relay link</dt>
+          <dd>Tick one or more relays to tie the segment to them. The segment is on whenever a linked relay is on. Switching the segment from the dashboard or Home Assistant also switches the linked relays.</dd>
+        </dl>
+        <h3>Order matters</h3>
+        <p>If two segments use the same LEDs, the one higher up the list wins. A segment that covers the whole ring, like a night light, should be the last one in the list. New segments are always added at the end. To move a segment down, remove it, add it again and save.</p>
+        <h3>Good to know</h3>
+        <ul>
+          <li>After a restart all segments are off, except segments linked to a relay, which follow that relay.</li>
+          <li>Animated segments stop after about 16 minutes, while still showing ON. Switch them off and on again to restart the animation.</li>
+        </ul>
+      </div>
+      <figure class="shot">
+        <div class="frame"><img src="img/ui-segments.png" alt="LED Segments page"></div>
+        <figcaption>LED Segments.</figcaption>
+      </figure>
+    </div>
+
+    <h2 id="examples">Examples</h2>
+
+    <h3>Two lamps on a one-panel switch</h3>
+    <p>Goal: tapping the left half switches lamp 1, tapping the right half switches lamp 2.</p>
+    <ol>
+      <li>On <strong>Touch Zones</strong>, create a zone <code>left</code> with channels <code>1,2,3,4,5</code>, tick <strong>Tap</strong>, add one tap, tick <strong>Toggle 1</strong>.</li>
+      <li>Create a zone <code>right</code> with channels <code>6,7,8,9,10</code>, tick <strong>Tap</strong>, add one tap, tick <strong>Toggle 2</strong>.</li>
+      <li>Set <strong>Max Tap Behavior</strong> to <strong>Fire + Restart</strong> for the quickest response. Save.</li>
+    </ol>
+
+    <h3>Double tap anywhere for "all off"</h3>
+    <ol>
+      <li>Create a zone <code>full</code> with channels <code>1,2,3,4,5,6,7,8,9,10</code> and tick <strong>Tap</strong>.</li>
+      <li>Add <strong>Tap 1</strong> with no relays ticked, then add <strong>Tap 2</strong> and tick <strong>Off</strong> for relays 1 to 4.</li>
+      <li>Leave <strong>Multi-Zone Behavior</strong> on <strong>Fire All Zones</strong>. A single tap still runs your left and right zones. A double tap anywhere turns everything off.</li>
+    </ol>
+    <p>Because "left" and "right" have no second tap, a double tap only runs "full". One thing changes: single taps now wait for the tap window to end before switching, because the switch has to check whether a second tap follows.</p>
+
+    <h3>A dim night light</h3>
+    <ol>
+      <li>On <strong>LED Segments</strong>, add a segment <code>nightlight</code> with friendly name <code>Night Light</code>.</li>
+      <li>Enter all LED numbers (<code>1,2,3,…,28</code> or up to <code>32</code>) and a very dark colour such as <code>#040404</code>.</li>
+      <li>Make sure it is the last segment in the list, then save. Switch it on from the dashboard or from Home Assistant.</li>
+    </ol>
+
+    <h3>Show which lamp is on</h3>
+    <ol>
+      <li>On <strong>Basic Settings</strong>, under <strong>Relay 1</strong>, enter the LEDs next to the first switch (for example <code>1,24</code>) and an <strong>On Color</strong> such as <code>#080000</code>.</li>
+      <li>Repeat for the other relays, save and restart the switch.</li>
+    </ol>
+  </main>
+
+  <a class="to-contents" href="#contents">&uarr; Contents</a>
+
+  <footer class="site-footer">
+    <div class="wrap">
+      TX Ultimate custom firmware is open source. Source code, downloads and issue reports are on
+      <a href="https://github.com/jensuffhaus/sonoff-tx-ultimate">GitHub</a>.
+      Not affiliated with Sonoff/ITEAD or the Tasmota project.
+    </div>
+  </footer>
+</body>
+</html>

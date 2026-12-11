@@ -1,0 +1,169 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Help – TX Ultimate Custom Firmware</title>
+  <meta name="description" content="Solutions to common problems with the TX Ultimate app, and known limitations.">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header class="site-header">
+    <div class="wrap">
+      <a class="brand" href="index.html">TX <span>Ultimate</span></a>
+      <nav class="site-nav">
+        <a href="index.html">Home</a>
+        <a href="setup.html">Setup</a>
+        <a href="guide.html">User Guide</a>
+        <a href="home-assistant.html">Home Assistant</a>
+        <a class="active" href="help.html">Help</a>
+      </nav>
+    </div>
+  </header>
+
+  <main class="wrap">
+    <h1>Help</h1>
+    <p class="lead">Solutions to common problems. Click a question to see the answer.</p>
+
+    <div class="note">
+      <p><strong>Two commands that help often.</strong> Many fixes below use the Tasmota console. Open it from the switch's web page with <strong>Tools</strong> &rarr; <strong>Console</strong>, type a command in the box at the bottom and press Enter.</p>
+      <p><code>BrRestart</code> restarts only the TX Ultimate app, which is quicker than restarting the whole switch. <code>Restart 1</code> restarts the whole switch.</p>
+    </div>
+
+    <h2>Setup</h2>
+
+    <details id="no-button">
+      <summary>The TX Ultimate button does not appear on the Tasmota main page</summary>
+      <ul>
+        <li>Check in <strong>Tools</strong> &rarr; <strong>Manage File System</strong> that <code>txultimate.tapp</code> is there, with exactly that name.</li>
+        <li>Restart the switch and open the console. Shortly after the start you should see the line <code>TAP: Loaded Tasmota App '/txultimate.tapp'</code>.</li>
+        <li>If that line is missing, upload the <code>.tapp</code> file again and restart.</li>
+        <li>Make sure your Tasmota version is for ESP32 (<code>tasmota32</code>). The ESP8266 versions cannot run the app.</li>
+      </ul>
+    </details>
+
+    <details>
+      <summary>The dashboard shows a red "LED Configuration Issue" warning</summary>
+      <p>The LED count is not set yet. Open <strong>Basic Settings</strong>, choose your <strong>Hardware Variant</strong> (EU = 28 LEDs, US = 32 LEDs) and click <strong>Save</strong>.</p>
+    </details>
+
+    <details>
+      <summary>Touching the switch does nothing at all</summary>
+      <ul>
+        <li>Check that <code>txultimate.json</code> is uploaded. Without it, the app starts with an empty configuration and does nothing until you create zones.</li>
+        <li>Check that the TX Ultimate template is applied (see <a href="setup.html#template">Setup, Step 1</a>). Without it, the app cannot read the touch surface.</li>
+        <li>Open the dashboard and try the <strong>Tap Simulation</strong> buttons. If those work, the settings are fine and the problem lies with the touch hardware or the template.</li>
+      </ul>
+    </details>
+
+    <details>
+      <summary>The LEDs stay dark or the wrong LEDs light up</summary>
+      <p>Check the <strong>Hardware Variant</strong> in <strong>Basic Settings</strong>. If it is wrong, all LED numbers are off. If you added new LED numbers on the Touch Zones page or for the relay status LEDs, restart the switch.</p>
+    </details>
+
+    <h2>Tapping</h2>
+
+    <details>
+      <summary>My taps are not detected</summary>
+      <ul>
+        <li>Check that the zone has <strong>Tap</strong> ticked and at least one tap added.</li>
+        <li>Check that the zone's <strong>Channels</strong> include the area you are touching.</li>
+        <li>If you have several zones that overlap and <strong>Multi-Zone Behavior</strong> is set to <strong>Cancel (Ambiguous)</strong>, taps on shared channels are cancelled on purpose.</li>
+      </ul>
+    </details>
+
+    <details>
+      <summary>Double taps are counted as two single taps</summary>
+      <p>Increase the <strong>Tap Window</strong> on the Touch Zones page, for example from 700 to 900 milliseconds.</p>
+    </details>
+
+    <details>
+      <summary>The switch reacts slowly to a single tap</summary>
+      <p>When a zone has a second tap set up, the switch has to wait for the tap window to end to know whether a second tap follows. To speed it up, lower the <strong>Tap Window</strong>, or remove the second tap from that zone and use <strong>Fire + Restart</strong>.</p>
+    </details>
+
+    <details>
+      <summary>The cancel animation plays when I don't expect it</summary>
+      <p><strong>Max Tap Behavior</strong> is set to a Cancel mode and you tapped more often than the zone has taps set up. Either switch to a <strong>Fire</strong> mode, or add more taps to the zone.</p>
+    </details>
+
+    <details>
+      <summary>Taps are ignored for a while after the cancel animation</summary>
+      <p>The switch is in cooldown. In the Cooldown modes, every tap during the cooldown starts the waiting time again. Stop tapping for a moment (one tap window, 700 ms by default) and try again.</p>
+    </details>
+
+    <details>
+      <summary>After many days, taps light the LEDs but nothing switches</summary>
+      <p>Older versions of the app stopped working after about 25 days without a restart. Install the <a href="setup.html#update">latest version</a>.</p>
+    </details>
+
+    <h2>Lights and colours</h2>
+
+    <details>
+      <summary>An animated segment switches off after about 16 minutes</summary>
+      <p>This is a known limitation. The segment still shows ON, but the animation has ended. Switch the segment off and on to start it again.</p>
+    </details>
+
+    <details>
+      <summary>Colours I set with the sliders or in Home Assistant are lost after a restart</summary>
+      <p>That is how it is designed. Slider and Home Assistant colours are temporary. To keep a colour, set it in the <strong>Color</strong> field on the <a href="guide.html#segments">LED Segments</a> page and save.</p>
+    </details>
+
+    <details>
+      <summary>All segments are off after a restart</summary>
+      <p>Segments always start switched off, except segments linked to a relay, which follow that relay. If you want a segment on after every restart, link it to a relay or switch it on with a Home Assistant automation.</p>
+    </details>
+
+    <details>
+      <summary>The LEDs are far too bright</summary>
+      <p>Use darker colours. Values such as <code>#080000</code> or <code>#040404</code> are already clearly visible. For segments, you can also lower the brightness slider on the dashboard.</p>
+    </details>
+
+    <h2>Home Assistant</h2>
+
+    <details>
+      <summary>The switch does not appear in Home Assistant</summary>
+      <ul>
+        <li>Check that the Tasmota main page shows the <strong>MQTT</strong> badge. If not, check the MQTT settings under <strong>Configuration</strong> &rarr; <strong>MQTT</strong>.</li>
+        <li>Type <code>BrRestart</code> in the console. This makes the app announce all its entities again.</li>
+      </ul>
+    </details>
+
+    <details id="stale">
+      <summary>Old entities remain after renaming a zone or segment</summary>
+      <p>Restart the switch so it announces the new names. The old entities stay in Home Assistant until you remove them:</p>
+      <ol>
+        <li>In Home Assistant, go to <strong>Settings</strong> &rarr; <strong>Devices &amp; services</strong> &rarr; <strong>MQTT</strong> &rarr; <strong>Configure</strong>.</li>
+        <li>Under <strong>Publish a packet</strong>, enter the topic of the old entity, for example <code>homeassistant/event/[device-topic]/TAP_oldname_1/config</code>. <code>[device-topic]</code> is the MQTT topic of your switch, which you can see in the Tasmota MQTT settings.</li>
+        <li>Leave the payload empty, tick <strong>Retain</strong> and click <strong>Publish</strong>. The entity disappears.</li>
+      </ol>
+      <p>For old segment lights, the topic starts with <code>homeassistant/light/</code> instead.</p>
+    </details>
+
+    <details>
+      <summary>Taps switch the relays even though I want Home Assistant to decide</summary>
+      <p>Either leave the relay boxes empty for those actions, or turn on <code>SetOption114 1</code> in the console. See <a href="home-assistant.html#events">Home Assistant</a>.</p>
+    </details>
+
+    <h2 id="limits">Known limitations</h2>
+    <ul>
+      <li>Animated segments stop after about 16 minutes while still showing ON.</li>
+      <li>New LEDs in touch zones or relay status LEDs, and new Home Assistant events, only appear after a restart.</li>
+      <li>Segment on/off states and temporary colours are not kept across restarts.</li>
+      <li>A zone with <strong>Tap</strong> ticked but no taps added never does anything.</li>
+      <li>Avoid double quotes (<code>"</code>) in zone and segment names. Home Assistant may not pick them up.</li>
+    </ul>
+
+    <h2>Still stuck?</h2>
+    <p>Look through the existing reports or open a new one on <a href="https://github.com/jensuffhaus/sonoff-tx-ultimate/issues">GitHub Issues</a>. It helps to mention your hardware variant, your Tasmota version (shown at the bottom of every Tasmota page) and what you see in the console.</p>
+  </main>
+
+  <footer class="site-footer">
+    <div class="wrap">
+      TX Ultimate custom firmware is open source. Source code, downloads and issue reports are on
+      <a href="https://github.com/jensuffhaus/sonoff-tx-ultimate">GitHub</a>.
+      Not affiliated with Sonoff/ITEAD or the Tasmota project.
+    </div>
+  </footer>
+</body>
+</html>
