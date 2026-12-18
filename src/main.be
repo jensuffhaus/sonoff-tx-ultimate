@@ -50,6 +50,7 @@ class TXUltimate : Driver
 
     self.touch = txu_touch(tx, rx, 115200)
     self.touch
+      .on_press(/channel -> self._do_press(channel))
       .on_tap(/channel -> self._track_tap(channel))
       .on_hold(/channel -> self._do_hold(channel))
       .on_multi(/-> self._do_multi())
@@ -354,6 +355,10 @@ class TXUltimate : Driver
   def _arm_tap_timer()
     tasmota.remove_timer("txu_tap")
     tasmota.set_timer(self.config.tap_window, /-> self._on_tap_timeout(), "txu_tap")
+  end
+
+  def _do_press(channel)
+    tasmota.remove_timer("txu_tap")
   end
 
   def _on_tap_timeout()

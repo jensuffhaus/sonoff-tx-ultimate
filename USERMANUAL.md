@@ -105,7 +105,7 @@ If only one zone remains when the tap window expires, its action fires. If multi
 
 ### General settings
 
-**Tap Window** — how long (in milliseconds) the system waits after the last tap before firing. Tap within this window to add another tap to the sequence. Range: 100–2000ms.
+**Tap Window** — how long (in milliseconds) the system waits after the last tap before firing. Touch the panel again within this window to add another tap to the sequence; the window is paused while your finger is down, so a slow press still counts. Range: 100–2000ms.
 
 **Max Tap Behavior** — what happens when you reach the deepest tap a zone has configured:
 

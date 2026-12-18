@@ -150,6 +150,7 @@ The central hub. Implements the Tasmota `Driver` interface and orchestrates ever
 | Method | Purpose |
 |---|---|
 | `_track_tap(channel)` | Accumulate taps into a sequence, evaluate zone contention |
+| `_do_press(channel)` | Finger landed: stop the tap window so it cannot expire while the finger is down |
 | `_arm_tap_timer()` | (Re)start the tap window using the native Tasmota timer `txu_tap` |
 | `_on_tap_timeout()` | Fire or cancel the sequence when the tap window expires |
 | `_get_contending_zones()` | Filter tap-enabled zones where all tapped channels match |
@@ -181,7 +182,7 @@ The central hub. Implements the Tasmota `Driver` interface and orchestrates ever
 | `tap_cooldown` | bool | Blocking state — ignore new taps |
 | `contending_zones` | list | Zones still in contention for current sequence |
 
-The tap window is not stored as a deadline. Each tap (re)starts a native Tasmota timer named `txu_tap`, and `_on_tap_timeout()` runs when it expires. Do not compare `tasmota.millis()` values for this: the counter goes negative after about 24.8 days of uptime, which previously stopped tap timeouts from ever firing (see Development Notes).
+The tap window is not stored as a deadline. Each tap (re)starts a native Tasmota timer named `txu_tap`, and `_on_tap_timeout()` runs when it expires. The window measures the gap between presses: a finger landing (`_do_press`) removes the timer, so it cannot expire during the press. The press then ends with a tap, which re-arms the window, or with a hold, multi-touch or swipe, which cancels the sequence. If that closing frame were lost, the sequence would stay open until the next tap. Do not compare `tasmota.millis()` values for this: the counter goes negative after about 24.8 days of uptime, which previously stopped tap timeouts from ever firing (see Development Notes).
 
 ---
 
