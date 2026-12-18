@@ -223,29 +223,50 @@ Pure functions with no side effects, exported as a Berry module.
 
 Reads the touch IC over UART (TX=19, RX=22, 115200 baud). The touch IC uses a framed binary protocol with `0xAA 0x55` header and CRC-16/CCITT-FALSE checksums.
 
+**Frame layout:**
+
+```
+AA 55 | 01 02 | len | payload (len bytes) | crc (2 bytes, big endian)
+```
+
+`msg[2..3] == 01 02` marks a touch event; other frames are ignored. `msg[4]` is the payload length, and `msg[5]` is the first payload byte. The CRC covers everything between the header and the CRC itself. `_parse_message` ignores frames shorter than their length byte and does not check the CRC.
+
 **Message decode (`_parse_message`):**
 
-| Condition | Event |
-|---|---|
-| `msg[4]==0x02 && msg[5] < 0x0B` | Tap on channel `msg[5]` (1–10) |
-| `msg[4]==0x02 && msg[5] == 0x0B` | Multi-touch |
-| `msg[4]==0x02 && msg[5] > 0x0B` | Hold on channel `msg[5] - 16` |
-| `msg[4]==0x03 && msg[5]==0x0D` | Swipe up (from `msg[6]`, to `msg[7]`) |
-| `msg[4]==0x03 && msg[5]==0x0C` | Swipe down (from `msg[6]`, to `msg[7]`) |
+| `len` | Payload | Event |
+|---|---|---|
+| 2 | `00 CH` | Finger landed on channel `CH` (1–10) |
+| 1 | `CH` (`01`–`0A`) | Press released on channel `CH`: a tap |
+| 2 | `CH CH2` (`CH` ≠ `00`) | Press released between two adjacent channels: a tap on `CH` |
+| 1 | `0B` | Multi-touch |
+| 1 | `10 + CH` (`11`–`1A`) | Hardware hold on channel `CH` |
+| 3 | `0C MM MM` | Swipe down |
+| 3 | `0D MM MM` | Swipe up |
 
-Frames with `msg[4]==0x01` (release) are routed through the same channel checks as `0x02` (press with `msg[5] > 0`); the `msg[4]` conditions in the table describe the press case.
+Behaviour observed on the device:
 
-Multi-message frames are handled by `_split_55()` which scans from the end of the buffer for `AA55` headers.
+- Every press starts with a landing frame and ends with exactly one closing frame: a tap, multi-touch, hold or swipe.
+- The tap frame arrives when the finger lifts, so the time between landing and tap is the press duration.
+- The hardware hold is sent 5 s after landing while the finger is still down. No release frame follows, so a press of 5 s or longer always ends as a hardware hold.
+- A multi-touch produces one landing frame (the first finger) and one `0B` frame, with no position. It has not been confirmed whether `0B` is sent when the fingers lift or when the second finger lands.
+- The swipe frame arrives when the finger lifts, however slow the swipe. `MMMM` is a bitmask of the channels the finger covered, bit 0 = channel 1. The mask can have gaps (for example `0x02FF` for a full swipe that missed channel 9), so only its lowest and highest bits are used. A swipe down runs from the lowest channel to the highest, and a swipe up from the highest to the lowest.
 
-Callbacks are registered with a fluent interface:
+**Press duration:** a landing frame stores `tasmota.millis()` in `press_time`, and every closing frame turns it into a duration (`now - press_time`, which stays correct across the `millis()` wrap) and clears it. If the landing frame was missed, the duration is `nil`. Frames are read every 50 ms, so durations are accurate to about 50 ms.
+
+Multi-message frames are handled by `_split_55()` which scans from the end of the buffer for `AA55` headers. A frame split across two serial reads is lost.
+
+Callbacks are registered with a fluent interface. `duration` is in ms since the finger landed, or `nil`:
 ```berry
 self.touch
-    .on_tap(/channel -> ...)
-    .on_hold(/channel -> ...)
-    .on_multi(/-> ...)
-    .on_swipe_up(/from, to -> ...)
-    .on_swipe_down(/from, to -> ...)
+    .on_press(/channel -> ...)                  # finger landed
+    .on_tap(/channel, duration -> ...)          # released on channel
+    .on_hold(/channel, duration -> ...)         # hardware hold, duration about 5000
+    .on_multi(/duration -> ...)
+    .on_swipe_up(/start, stop, duration -> ...)   # start and stop are channels 1-10
+    .on_swipe_down(/start, stop, duration -> ...)
 ```
+
+The swipe length is `|start - stop| + 1`.
 
 ---
 
@@ -589,7 +610,7 @@ This re-runs `autoexec.be` and reinitialises the full driver stack. Useful durin
 - **Segment animations expire.** An animated segment runs with a 999999 ms duration (about 16.7 minutes). The layer is then cleared, but the segment still reports ON until it is toggled off and on.
 - **Zone and power-LED edits need a restart for new LEDs.** The tap and power layer masks, and the Home Assistant discovery messages, are built once at start-up. Changes made on the Touch Zones page apply to tap actions immediately, but new LEDs and new event entities appear only after `BrRestart`.
 - **Segment state is not persisted.** All segments start OFF at boot, except relay-linked segments, which follow their relays. Colors set from Home Assistant or the dashboard sliders live in memory only.
-- **Touch frame parsing is lenient.** `poll()` ignores a read that does not start with `AA55`, so a frame split across reads is lost. `_parse_message` does not check the frame length before indexing it.
+- **Touch frame parsing is lenient.** `poll()` ignores a read that does not start with `AA55`, so a frame split across reads is lost. `_parse_message` checks the frame length but not the CRC.
 - **A zone with `tap_enabled` and an empty `taps` list never fires.**
 - **Discovery JSON is built by string concatenation.** Names containing a double quote are not escaped. `sanitize_topic` only replaces spaces.
 - **Cooldown extends while tapping.** In the cooldown modes, each ignored tap restarts the window.
