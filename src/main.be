@@ -137,16 +137,18 @@ class TXUltimate : Driver
     self._play_startup_animation()
   end
 
-  def set_power_handler(cmd, idx)
-    self._set_leds_from_power()
-    self._update_relay_linked_segments()
-  end
+
 
   def every_50ms()
     self.touch.poll()
 
     # Render handles animation updates and LED output
     self.renderer.render()
+  end
+
+  def set_power_handler(cmd, idx)
+    self._set_leds_from_power()
+    self._update_relay_linked_segments()
   end
 
   def json_append()
@@ -261,239 +263,12 @@ class TXUltimate : Driver
     return false  # Let Tasmota handle other messages
   end
 
-  def _get_contending_zones()
-    var result = []
-    for zone : self.config.zones
-      if !zone.find('tap_enabled', true)
-        continue
-      end
-      var zone_channels = zone['channels']
-      var all_match = true
-      for ch : self.sequential_tap_channels
-        if !helpers.contains(zone_channels, ch)
-          all_match = false
-          break
-        end
-      end
-      if all_match
-        result.push(zone)
-      end
-    end
-    return result
-  end
 
-  def _effective_max_taps(zones)
-    var max_depth = 0
-    for zone : zones
-      var depth = size(zone.find('taps', []))
-      if depth > max_depth
-        max_depth = depth
-      end
-    end
-    return max_depth
-  end
-
-  def _track_tap(channel)
-    if self.tap_cooldown
-      # Ignore tap but keep the cooldown timer rolling
-      self._arm_tap_timer()
-      return
-    end
-
-    # Accumulate this tap
-    self.tap_count += 1
-    self.sequential_tap_channels += [channel]
-    self._arm_tap_timer()
-
-    # Recompute contending zones
-    self.contending_zones = self._get_contending_zones()
-
-    # No zones left — all eliminated by this channel combination
-    if size(self.contending_zones) == 0
-      self._cancel_tap_sequence(false)
-      return
-    end
-
-    # Update LED feedback for current contending zones
-    self._update_tap_leds()
-
-    # Check if we have hit or exceeded the effective maximum for the contending set
-    var eff_max = self._effective_max_taps(self.contending_zones)
-
-    if self.tap_count == eff_max
-      # Reached the deepest configured tap depth.
-      # Fire modes execute immediately; cancel modes wait for the timeout to fire naturally.
-      var behavior = self.config.max_tap_behavior
-
-      if behavior == 'fire-restart'
-        self._resolve_and_fire()
-        self.tap_count = 0
-        self.sequential_tap_channels = []
-        self.contending_zones = []
-        self._update_tap_leds()
-      elif behavior == 'fire-cooldown'
-        self._resolve_and_fire()
-        self.tap_cooldown = true
-      end
-      # cancel-cooldown / cancel-restart: fall through, timeout fires the action naturally
-
-    elif self.tap_count > eff_max
-      # Exceeded max — only reachable for cancel modes since fire modes already
-      # reset or entered cooldown when tap_count hit eff_max
-      var behavior = self.config.max_tap_behavior
-
-      if behavior == 'cancel-cooldown'
-        self._cancel_tap_sequence(true)
-      elif behavior == 'cancel-restart'
-        self._play_cancel_animation()
-        self.tap_count = 0
-        self.sequential_tap_channels = []
-        self.contending_zones = []
-        self._update_tap_leds()
-      end
-    end
-  end
-
-  def _arm_tap_timer()
-    tasmota.remove_timer("txu_tap")
-    tasmota.set_timer(self.config.tap_window, /-> self._on_tap_timeout(), "txu_tap")
-  end
 
   def _do_press(channel)
     tasmota.remove_timer("txu_tap")
   end
 
-  def _on_tap_timeout()
-    if self.tap_cooldown
-      # Cooldown window expired — reset state
-      self._cancel_tap_sequence(false)
-    else
-      # Window expired: resolve the sequence
-      if self.tap_count > 0
-        if size(self.contending_zones) > 0
-          var fired = self._resolve_and_fire()
-          if !fired
-            self._play_cancel_animation()
-          end
-        else
-          self._play_cancel_animation()
-        end
-      end
-      self._cancel_tap_sequence(false)
-    end
-  end
-
-  def _resolve_and_fire()
-    if size(self.contending_zones) == 0
-      return false
-    end
-
-    # If multiple zones remain and behavior is 'cancel', treat as ambiguous
-    if size(self.contending_zones) > 1 && self.config.multi_zone_behavior == 'cancel'
-      self._play_cancel_animation()
-      return false
-    end
-
-    var zones = self.contending_zones
-
-    # best-match: of the zones with a tap at this count, fire those with the fewest channels
-    if self.config.multi_zone_behavior == 'best-match'
-      var depth_idx = self.tap_count - 1
-      var best = []
-      for zone : zones
-        if depth_idx < size(zone.find('taps', []))
-          var n = size(zone.find('channels', []))
-          if size(best) == 0 || n < size(best[0].find('channels', []))
-            best = [zone]
-          elif n == size(best[0].find('channels', []))
-            best.push(zone)
-          end
-        end
-      end
-      zones = best
-    end
-
-    # fire-all (default), best-match or single zone: fire the remaining zones
-    return self._fire_zones(zones)
-  end
-
-  def _fire_zones(zones)
-    if self.tap_count == 0
-      return false
-    end
-
-    self._do_buzzer()
-
-    var depth_idx = self.tap_count - 1  # 0-indexed
-    var any_fired = false
-    var setoption114 = tasmota.get_option(114)
-
-    for zone : zones
-      var zone_taps = zone.find('taps', [])
-      if depth_idx < size(zone_taps)
-        var tap_config = zone_taps[depth_idx]
-        var on_relays = tap_config.find('on', [])
-        var off_relays = tap_config.find('off', [])
-        var toggle_relays = tap_config.find('toggle', [])
-
-        if !setoption114
-          self._apply_relay_actions(on_relays, off_relays, toggle_relays)
-        end
-
-        self._send_event(helpers.sanitize_topic(f"TAP_{zone['name']}_{self.tap_count}"))
-        any_fired = true
-      end
-    end
-
-    return any_fired
-  end
-
-  def _cancel_tap_sequence(enter_cooldown)
-    self.tap_count = 0
-    self.sequential_tap_channels = []
-    self.contending_zones = []
-    self._update_tap_leds()
-
-    if enter_cooldown
-      self.tap_cooldown = true
-      self._arm_tap_timer()
-      self._play_cancel_animation()
-    else
-      self.tap_cooldown = false
-      tasmota.remove_timer("txu_tap")
-    end
-  end
-
-  def _update_tap_leds()
-    if self.tap_count == 0
-      # Always clear on reset regardless of mode
-      self.renderer.clear_layer(self.layer_tap, '')
-      return
-    end
-
-    # Replace mode: clear first so only current depth shows.
-    # Accumulate mode: retain previous tap LEDs, just add current depth.
-    if self.config.tap_led_mode != 'accumulate'
-      self.renderer.clear_layer(self.layer_tap, '')
-    end
-
-    var depth_idx = self.tap_count - 1  # 0-indexed
-
-    for zone : self.contending_zones
-      var zone_taps = zone.find('taps', [])
-      if depth_idx < size(zone_taps)
-        var tap = zone_taps[depth_idx]
-        var leds = tap.find('leds', [])
-        var color = tap.find('color', '#080800')
-        if size(leds) > 0
-          self.renderer.set_layer(self.layer_tap, leds, color)
-        end
-      end
-    end
-  end
-
-  # A press was released on a channel. It is a hold if it lasted at least as long as the
-  # shortest hold configured on this channel, otherwise a tap.
   def _do_release(channel, duration)
     if duration != nil
       var shortest_hold = nil
@@ -515,8 +290,6 @@ class TXUltimate : Driver
     self._track_tap(channel)
   end
 
-  # A hold on a channel, from a release or the hardware hold. Each hold-enabled zone on the
-  # channel fires its hold with the highest minimum that the duration reached.
   def _do_hold(channel, duration)
     self._cancel_tap_sequence(false)
 
@@ -579,17 +352,8 @@ class TXUltimate : Driver
           hold.find('toggle', [])
         )
       end
-      self._send_event(self._hold_event_name(match[0], hold))
+      self._send_event(self._event_name_hold(match[0], hold))
     end
-  end
-
-  # HOLD_{zone} for an unnamed hold, HOLD_{zone}_{name} for a named one
-  def _hold_event_name(zone, hold)
-    var name = hold.find('name', '')
-    if name == nil || name == ''
-      return helpers.sanitize_topic(f"HOLD_{zone['name']}")
-    end
-    return helpers.sanitize_topic(f"HOLD_{zone['name']}_{name}")
   end
 
   def _do_multi()
@@ -599,7 +363,7 @@ class TXUltimate : Driver
       self.config.multi_off_relays,
       self.config.multi_toggle_relays
     )
-    self._send_event("MULTI")
+    self._send_event(self._event_name_multi())
   end
 
   def _do_swipe_up(from, to)
@@ -609,7 +373,7 @@ class TXUltimate : Driver
       self.config.swipe_up_off_relays,
       self.config.swipe_up_toggle_relays
     )
-    self._send_event("SWIPE_UP")
+    self._send_event(self._event_name_swipe_up())
   end
 
   def _do_swipe_down(from, to)
@@ -619,107 +383,230 @@ class TXUltimate : Driver
       self.config.swipe_down_off_relays,
       self.config.swipe_down_toggle_relays
     )
-    self._send_event("SWIPE_DN")
+    self._send_event(self._event_name_swipe_down())
   end
 
-  def _set_leds_from_power()
-    for i:0..size(self.config.power_relays)-1
-      var relay_config = self.config.power_relays[i]
-      var state = tasmota.get_power(relay_config['relay']-1)
-      var leds = relay_config['leds']
-      var color = state ? relay_config['on_color'] : relay_config['off_color']
 
-      self.renderer.set_layer(self.layer_power, leds, color)
-    end
-  end
 
-  def _update_relay_linked_segments()
-    # Update segments linked to relays (relay state → segment state)
-    for segment : self.config.segments
-      var relay_array = segment.find('relay', [])
-
-      if size(relay_array) > 0
-        # This segment is linked to relay(s)
-        # Check if ANY of the linked relays are ON
-        var any_relay_on = false
-        for relay_num : relay_array
-          if tasmota.get_power(relay_num - 1)
-            any_relay_on = true
-            break
-          end
-        end
-
-        # Update segment state to match relay state
-        var segment_name = segment['name']
-        var should_be_on = any_relay_on
-
-        # Only update if state changed
-        if self.segment_states[segment_name] != should_be_on
-          # sync_relays=false: relay → segment only, don't sync back to relays
-          self._set_light_state(segment_name, should_be_on, false)
-        end
-      end
-    end
-  end
-
-  def _set_segment_color(segment_name, h, s, v, publish_mqtt)
-    # Update in-memory HSV color for segment
-    if !self.segment_colors_hsv.contains(segment_name)
-      return false
-    end
-
-    self.segment_colors_hsv[segment_name] = {'h': h, 's': s, 'v': v}
-
-    # If segment is currently ON and not animated, update the display
-    if self.segment_states[segment_name]
-      # Find segment config to check if it has animation
-      var segment = helpers.find_by(self.config.segments, 'name', segment_name)
-
-      if segment
-        var animation_name = segment.find('animation', nil)
-        if animation_name == nil || animation_name == ""
-          # No animation, update color immediately
-          # Convert HSV to hex for rendering
-          var color_hex = helpers.hsv_to_hex(h, s, v)
-          var layer_id = self.segment_layers[segment_name]
-          self.renderer.clear_layer(layer_id, color_hex)
-
-          # Publish new color state to MQTT/HA if requested
-          if publish_mqtt
-            self._publish_light_state(segment_name, true)
-          end
-        end
-      end
-    end
-
-    return true
-  end
-
-  def _update_linked_relays(segment_name, segment_state)
-    # Update relays linked to this segment (segment state → relay state)
-
-    # Find the segment config
-    var segment = helpers.find_by(self.config.segments, 'name', segment_name)
-
-    if segment == nil
+  def _track_tap(channel)
+    if self.tap_cooldown
+      # Ignore tap but keep the cooldown timer rolling
+      self._arm_tap_timer()
       return
     end
 
-    var relay_array = segment.find('relay', [])
+    # Accumulate this tap
+    self.tap_count += 1
+    self.sequential_tap_channels += [channel]
+    self._arm_tap_timer()
 
-    if size(relay_array) > 0
-      # This segment is linked to relay(s)
-      # Update all linked relays to match segment state
-      for relay_num : relay_array
-        var current_relay_state = tasmota.get_power(relay_num - 1)
+    # Recompute contending zones
+    self.contending_zones = self._get_contending_zones()
 
-        # Only change relay if it differs from segment state
-        if current_relay_state != segment_state
-          tasmota.set_power(relay_num - 1, segment_state)
+    # No zones left — all eliminated by this channel combination
+    if size(self.contending_zones) == 0
+      self._cancel_tap_sequence(false)
+      return
+    end
+
+    # Update LED feedback for current contending zones
+    self._update_tap_leds()
+
+    # Check if we have hit or exceeded the effective maximum for the contending set
+    var eff_max = self._effective_max_taps(self.contending_zones)
+
+    if self.tap_count == eff_max
+      # Reached the deepest configured tap depth.
+      # Fire modes execute immediately; cancel modes wait for the timeout to fire naturally.
+      var behavior = self.config.max_tap_behavior
+
+      if behavior == 'fire-restart'
+        self._fire_tap_sequence()
+        self.tap_count = 0
+        self.sequential_tap_channels = []
+        self.contending_zones = []
+        self._update_tap_leds()
+      elif behavior == 'fire-cooldown'
+        self._fire_tap_sequence()
+        self.tap_cooldown = true
+      end
+      # cancel-cooldown / cancel-restart: fall through, timeout fires the action naturally
+
+    elif self.tap_count > eff_max
+      # Exceeded max — only reachable for cancel modes since fire modes already
+      # reset or entered cooldown when tap_count hit eff_max
+      var behavior = self.config.max_tap_behavior
+
+      if behavior == 'cancel-cooldown'
+        self._cancel_tap_sequence(true)
+      elif behavior == 'cancel-restart'
+        self._play_cancel_animation()
+        self.tap_count = 0
+        self.sequential_tap_channels = []
+        self.contending_zones = []
+        self._update_tap_leds()
+      end
+    end
+  end
+
+  def _get_contending_zones()
+    var result = []
+    for zone : self.config.zones
+      if !zone.find('tap_enabled', true)
+        continue
+      end
+      var zone_channels = zone['channels']
+      var all_match = true
+      for ch : self.sequential_tap_channels
+        if !helpers.contains(zone_channels, ch)
+          all_match = false
+          break
+        end
+      end
+      if all_match
+        result.push(zone)
+      end
+    end
+    return result
+  end
+
+  def _effective_max_taps(zones)
+    var max_depth = 0
+    for zone : zones
+      var depth = size(zone.find('taps', []))
+      if depth > max_depth
+        max_depth = depth
+      end
+    end
+    return max_depth
+  end
+
+  def _arm_tap_timer()
+    tasmota.remove_timer("txu_tap")
+    tasmota.set_timer(self.config.tap_window, /-> self._on_tap_timeout(), "txu_tap")
+  end
+
+  def _on_tap_timeout()
+    if self.tap_cooldown
+      # Cooldown window expired — reset state
+      self._cancel_tap_sequence(false)
+    else
+      # Window expired: resolve the sequence
+      if self.tap_count > 0
+        if size(self.contending_zones) > 0
+          var fired = self._fire_tap_sequence()
+          if !fired
+            self._play_cancel_animation()
+          end
+        else
+          self._play_cancel_animation()
+        end
+      end
+      self._cancel_tap_sequence(false)
+    end
+  end
+
+  def _fire_tap_sequence()
+    if self.tap_count == 0 || size(self.contending_zones) == 0
+      return false
+    end
+
+    # If multiple zones remain and behavior is 'cancel', treat as ambiguous
+    if size(self.contending_zones) > 1 && self.config.multi_zone_behavior == 'cancel'
+      self._play_cancel_animation()
+      return false
+    end
+
+    var zones = self.contending_zones
+    var depth_idx = self.tap_count - 1  # 0-indexed
+
+    # best-match: of the zones with a tap at this count, fire those with the fewest channels
+    if self.config.multi_zone_behavior == 'best-match'
+      var best = []
+      for zone : zones
+        if depth_idx < size(zone.find('taps', []))
+          var n = size(zone.find('channels', []))
+          if size(best) == 0 || n < size(best[0].find('channels', []))
+            best = [zone]
+          elif n == size(best[0].find('channels', []))
+            best.push(zone)
+          end
+        end
+      end
+      zones = best
+    end
+
+    # fire-all (default), best-match or single zone: fire the remaining zones
+    self._do_buzzer()
+
+    var any_fired = false
+    var setoption114 = tasmota.get_option(114)
+
+    for zone : zones
+      var zone_taps = zone.find('taps', [])
+      if depth_idx < size(zone_taps)
+        var tap_config = zone_taps[depth_idx]
+        var on_relays = tap_config.find('on', [])
+        var off_relays = tap_config.find('off', [])
+        var toggle_relays = tap_config.find('toggle', [])
+
+        if !setoption114
+          self._apply_relay_actions(on_relays, off_relays, toggle_relays)
+        end
+
+        self._send_event(self._event_name_tap(zone, self.tap_count))
+        any_fired = true
+      end
+    end
+
+    return any_fired
+  end
+
+  def _cancel_tap_sequence(enter_cooldown)
+    self.tap_count = 0
+    self.sequential_tap_channels = []
+    self.contending_zones = []
+    self._update_tap_leds()
+
+    if enter_cooldown
+      self.tap_cooldown = true
+      self._arm_tap_timer()
+      self._play_cancel_animation()
+    else
+      self.tap_cooldown = false
+      tasmota.remove_timer("txu_tap")
+    end
+  end
+
+  def _update_tap_leds()
+    if self.tap_count == 0
+      # Always clear on reset regardless of mode
+      self.renderer.clear_layer(self.layer_tap, '')
+      return
+    end
+
+    # Replace mode: clear first so only current depth shows.
+    # Accumulate mode: retain previous tap LEDs, just add current depth.
+    if self.config.tap_led_mode != 'accumulate'
+      self.renderer.clear_layer(self.layer_tap, '')
+    end
+
+    var depth_idx = self.tap_count - 1  # 0-indexed
+
+    for zone : self.contending_zones
+      var zone_taps = zone.find('taps', [])
+      if depth_idx < size(zone_taps)
+        var tap = zone_taps[depth_idx]
+        var leds = tap.find('leds', [])
+        var color = tap.find('color', '#080800')
+        if size(leds) > 0
+          self.renderer.set_layer(self.layer_tap, leds, color)
         end
       end
     end
   end
+
+
 
   def _apply_relay_actions(on_relays, off_relays, toggle_relays)
     for relay : on_relays
@@ -785,6 +672,10 @@ class TXUltimate : Driver
     end
   end
 
+  def _do_buzzer(value, trigger, msg)
+    tasmota.cmd('Buzzer')
+  end
+
   def _play_startup_animation()
     var startup_preset = self.config.startup_animation
 
@@ -812,6 +703,74 @@ class TXUltimate : Driver
     if anim_callback != nil
       self.renderer.clear_layer(self.layer_effects, '')
       self.renderer.animate_layer(self.layer_effects, anim_callback, 300, true)
+    end
+  end
+
+
+
+  def _set_leds_from_power()
+    for i:0..size(self.config.power_relays)-1
+      var relay_config = self.config.power_relays[i]
+      var state = tasmota.get_power(relay_config['relay']-1)
+      var leds = relay_config['leds']
+      var color = state ? relay_config['on_color'] : relay_config['off_color']
+
+      self.renderer.set_layer(self.layer_power, leds, color)
+    end
+  end
+
+  def _update_relay_linked_segments()
+    # Update segments linked to relays (relay state → segment state)
+    for segment : self.config.segments
+      var relay_array = segment.find('relay', [])
+
+      if size(relay_array) > 0
+        # This segment is linked to relay(s)
+        # Check if ANY of the linked relays are ON
+        var any_relay_on = false
+        for relay_num : relay_array
+          if tasmota.get_power(relay_num - 1)
+            any_relay_on = true
+            break
+          end
+        end
+
+        # Update segment state to match relay state
+        var segment_name = segment['name']
+        var should_be_on = any_relay_on
+
+        # Only update if state changed
+        if self.segment_states[segment_name] != should_be_on
+          # sync_relays=false: relay → segment only, don't sync back to relays
+          self._set_light_state(segment_name, should_be_on, false)
+        end
+      end
+    end
+  end
+
+  def _update_linked_relays(segment_name, segment_state)
+    # Update relays linked to this segment (segment state → relay state)
+
+    # Find the segment config
+    var segment = helpers.find_by(self.config.segments, 'name', segment_name)
+
+    if segment == nil
+      return
+    end
+
+    var relay_array = segment.find('relay', [])
+
+    if size(relay_array) > 0
+      # This segment is linked to relay(s)
+      # Update all linked relays to match segment state
+      for relay_num : relay_array
+        var current_relay_state = tasmota.get_power(relay_num - 1)
+
+        # Only change relay if it differs from segment state
+        if current_relay_state != segment_state
+          tasmota.set_power(relay_num - 1, segment_state)
+        end
+      end
     end
   end
 
@@ -869,6 +828,39 @@ class TXUltimate : Driver
         self._update_linked_relays(segment_name, state)
       end
     end
+  end
+
+  def _set_segment_color(segment_name, h, s, v, publish_mqtt)
+    # Update in-memory HSV color for segment
+    if !self.segment_colors_hsv.contains(segment_name)
+      return false
+    end
+
+    self.segment_colors_hsv[segment_name] = {'h': h, 's': s, 'v': v}
+
+    # If segment is currently ON and not animated, update the display
+    if self.segment_states[segment_name]
+      # Find segment config to check if it has animation
+      var segment = helpers.find_by(self.config.segments, 'name', segment_name)
+
+      if segment
+        var animation_name = segment.find('animation', nil)
+        if animation_name == nil || animation_name == ""
+          # No animation, update color immediately
+          # Convert HSV to hex for rendering
+          var color_hex = helpers.hsv_to_hex(h, s, v)
+          var layer_id = self.segment_layers[segment_name]
+          self.renderer.clear_layer(layer_id, color_hex)
+
+          # Publish new color state to MQTT/HA if requested
+          if publish_mqtt
+            self._publish_light_state(segment_name, true)
+          end
+        end
+      end
+    end
+
+    return true
   end
 
   def _get_animation_callback(preset_name, led_mask)
@@ -929,6 +921,8 @@ class TXUltimate : Driver
     end
   end
 
+
+
   def _mqtt_connected()
     if !mqtt.connected()
       tasmota.set_timer(1000, /-> self._mqtt_connected())
@@ -952,23 +946,22 @@ class TXUltimate : Driver
     var event_names = []
 
     for zone : self.config.zones
-      var zone_name = helpers.sanitize_topic(zone['name'])
       if zone.find('tap_enabled', true)
         var zone_taps = zone.find('taps', [])
         for i:0..size(zone_taps)-1
-          event_names.push(f"TAP_{zone_name}_{i+1}")
+          event_names.push(self._event_name_tap(zone, i + 1))
         end
       end
       if zone.find('hold_enabled', false)
         for hold : zone.find('holds', [])
-          event_names.push(self._hold_event_name(zone, hold))
+          event_names.push(self._event_name_hold(zone, hold))
         end
       end
     end
 
-    for gesture : ["MULTI", "SWIPE_UP", "SWIPE_DN"]
-      event_names.push(gesture)
-    end    
+    event_names.push(self._event_name_multi())
+    event_names.push(self._event_name_swipe_up())
+    event_names.push(self._event_name_swipe_down())
 
     for event_name : event_names
       var topic = helpers.sanitize_topic("homeassistant/event/" + self.device_topic + "/" + event_name + "/config")
@@ -989,6 +982,35 @@ class TXUltimate : Driver
         + "}"
       mqtt.publish(topic, payload, true)
     end
+  end
+
+  def _event_name_tap(zone, count)
+    return helpers.sanitize_topic(f"TAP_{zone['name']}_{count}")
+  end
+
+  def _event_name_hold(zone, hold)
+    var name = hold.find('name', '')
+    if name == nil || name == ''
+      return helpers.sanitize_topic(f"HOLD_{zone['name']}")
+    end
+    return helpers.sanitize_topic(f"HOLD_{zone['name']}_{name}")
+  end
+
+  def _event_name_multi()
+    return "MULTI"
+  end
+
+  def _event_name_swipe_up()
+    return "SWIPE_UP"
+  end
+
+  def _event_name_swipe_down()
+    return "SWIPE_DN"
+  end
+
+  def _send_event(event_name)
+    var topic = helpers.sanitize_topic("txu/" + self.device_topic + "/event/" + event_name)
+    mqtt.publish(topic, "{\"event_type\":\"fired\"}")
   end
 
   def _publish_light(segment_name, friendly_name)
@@ -1060,15 +1082,6 @@ class TXUltimate : Driver
 
     payload += "}"
     mqtt.publish(topic, payload, true)
-  end
-
-  def _send_event(event_name)
-    var topic = helpers.sanitize_topic("txu/" + self.device_topic + "/event/" + event_name)
-    mqtt.publish(topic, "{\"event_type\":\"fired\"}")
-  end
-
-  def _do_buzzer(value, trigger, msg)
-    tasmota.cmd('Buzzer')
   end
 end
 

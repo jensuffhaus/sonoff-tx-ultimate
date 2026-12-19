@@ -149,31 +149,30 @@ The central hub. Implements the Tasmota `Driver` interface and orchestrates ever
 
 | Method | Purpose |
 |---|---|
-| `_track_tap(channel)` | Accumulate taps into a sequence, evaluate zone contention |
 | `_do_press(channel)` | Finger landed: stop the tap window so it cannot expire while the finger is down |
-| `_arm_tap_timer()` | (Re)start the tap window using the native Tasmota timer `txu_tap` |
-| `_on_tap_timeout()` | Fire or cancel the sequence when the tap window expires |
-| `_get_contending_zones()` | Filter tap-enabled zones where all tapped channels match |
-| `_effective_max_taps(zones)` | Deepest tap depth across a set of zones |
-| `_resolve_and_fire()` | Apply `multi_zone_behavior` then fire |
-| `_fire_zones(zones)` | Execute relay actions + send MQTT event for matching zones |
-| `_cancel_tap_sequence(enter_cooldown)` | Reset tap state, optionally enter cooldown |
-| `_update_tap_leds()` | Update tap layer (replace or accumulate based on setting) |
 | `_do_release(channel, duration)` | Press released: hold if it reached the channel's shortest hold, otherwise a tap |
 | `_do_hold(channel, duration)` | Fire the matching hold of each zone on the channel |
-| `_hold_event_name(zone, hold)` | `HOLD_{zone}` or `HOLD_{zone}_{name}` |
 | `_do_multi/swipe_up/swipe_down()` | Handle remaining gesture types |
+| `_track_tap(channel)` | Accumulate taps into a sequence, evaluate zone contention |
+| `_get_contending_zones()` | Filter tap-enabled zones where all tapped channels match |
+| `_effective_max_taps(zones)` | Deepest tap depth across a set of zones |
+| `_arm_tap_timer()` | (Re)start the tap window using the native Tasmota timer `txu_tap` |
+| `_on_tap_timeout()` | Fire or cancel the sequence when the tap window expires |
+| `_fire_tap_sequence()` | Apply `multi_zone_behavior` to the contending zones, fire their tap at the current count (relay actions + MQTT event); returns whether any fired |
+| `_cancel_tap_sequence(enter_cooldown)` | Reset tap state, optionally enter cooldown |
+| `_update_tap_leds()` | Update tap layer (replace or accumulate based on setting) |
+| `_smart_toggle_relays(relays)` | Multi-relay toggle with configurable mode |
 | `_set_leds_from_power()` | Sync power layer with relay states |
 | `_update_relay_linked_segments()` | Relay → segment state sync |
 | `_set_light_state(name, state, sync_relays)` | Turn segment on/off, trigger animation, sync |
 | `_set_segment_color(name, h, s, v, publish)` | Update HSV color for a segment |
-| `_smart_toggle_relays(relays)` | Multi-relay toggle with configurable mode |
+| `_get_animation_callback(preset, mask)` | Resolve preset name to animation closure |
 | `_mqtt_connected()` | Retry loop — publishes all MQTT discovery + states when connected |
 | `_publish_event_entity()` | Publish one MQTT event entity per event type |
+| `_event_name_tap(zone, count)`, `_event_name_hold(zone, hold)`, `_event_name_multi()`, `_event_name_swipe_up()`, `_event_name_swipe_down()` | Build each event name; used both when firing and for discovery so the names always match |
 | `_send_event(event_type)` | Fire a named MQTT event |
 | `_publish_light(id, name)` | Publish HA light discovery for a segment |
 | `_publish_light_state(name, state)` | Publish current segment state to MQTT |
-| `_get_animation_callback(preset, mask)` | Resolve preset name to animation closure |
 
 **Tap state variables:**
 
