@@ -19,7 +19,7 @@ class GUIBasic
 
     # Show success message if redirected after save
     if webserver.has_arg("saved")
-      webserver.content_send("<div style='background:#47c266;color:#fff;padding:10px;margin:10px 0;border-radius:5px;'><b>✓ Basic settings saved successfully!</b></div>")
+      webserver.content_send("<div style='background:#47c266;color:#fff;padding:10px;margin:10px 0;border-radius:5px;'><b>✓ Saved successfully!</b></div>")
     end
 
     # Page title (Tasmota style)

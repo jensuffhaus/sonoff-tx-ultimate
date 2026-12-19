@@ -28,7 +28,7 @@ class GUIZones
 
     # Success message
     if webserver.has_arg("saved")
-      webserver.content_send("<div style='background:#47c266;color:#fff;padding:10px;margin:10px 0;border-radius:5px;'><b>&#10003; Touch zones saved successfully!</b></div>")
+      webserver.content_send("<div style='background:#47c266;color:#fff;padding:10px;margin:10px 0;border-radius:5px;'><b>✓ Saved successfully!</b></div>")
     end
 
     webserver.content_send("<form method='post' action='txuzones_save'>")
