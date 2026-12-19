@@ -15,6 +15,7 @@ import helpers
 
 class TXUltimate : Driver
   static HARDWARE_HOLD_MS = 5000  # the touch controller sends its own hold this long after landing
+  static MULTI_CHANNEL = 11       # the touch controller's own code for multi-touch
 
   var touch
   var config
@@ -71,7 +72,7 @@ class TXUltimate : Driver
 
     # Build tap LED mask from all LEDs referenced across tap-enabled zones
     var tap_led_lists = []
-    for zone : self.config.zones
+    for zone : self.config.zones + [self._multi_zone()]
       for tap : zone.find('taps', [])
         tap_led_lists.push(tap.find('leds', []))
       end
@@ -357,13 +358,7 @@ class TXUltimate : Driver
   end
 
   def _do_multi()
-    self._cancel_tap_sequence(false)
-    self._apply_relay_actions(
-      self.config.multi_on_relays,
-      self.config.multi_off_relays,
-      self.config.multi_toggle_relays
-    )
-    self._send_event(self._event_name_multi())
+    self._track_tap(self.MULTI_CHANNEL)
   end
 
   def _do_swipe_up(from, to)
@@ -449,9 +444,20 @@ class TXUltimate : Driver
     end
   end
 
+  # Multi-touch as a zone on its own channel, so its taps run through the normal tap sequence
+  def _multi_zone()
+    return {
+      'name': 'Multi-Touch',
+      'multi': true,
+      'channels': [self.MULTI_CHANNEL],
+      'tap_enabled': true,
+      'taps': self.config.multi_taps
+    }
+  end
+
   def _get_contending_zones()
     var result = []
-    for zone : self.config.zones
+    for zone : self.config.zones + [self._multi_zone()]
       if !zone.find('tap_enabled', true)
         continue
       end
@@ -554,7 +560,11 @@ class TXUltimate : Driver
           self._apply_relay_actions(on_relays, off_relays, toggle_relays)
         end
 
-        self._send_event(self._event_name_tap(zone, self.tap_count))
+        if zone.find('multi', false)
+          self._send_event(self._event_name_multi(self.tap_count))
+        else
+          self._send_event(self._event_name_tap(zone, self.tap_count))
+        end
         any_fired = true
       end
     end
@@ -959,7 +969,9 @@ class TXUltimate : Driver
       end
     end
 
-    event_names.push(self._event_name_multi())
+    for i:0..size(self.config.multi_taps)-1
+      event_names.push(self._event_name_multi(i + 1))
+    end
     event_names.push(self._event_name_swipe_up())
     event_names.push(self._event_name_swipe_down())
 
@@ -996,8 +1008,8 @@ class TXUltimate : Driver
     return helpers.sanitize_topic(f"HOLD_{zone['name']}_{name}")
   end
 
-  def _event_name_multi()
-    return "MULTI"
+  def _event_name_multi(count)
+    return f"MULTI_{count}"
   end
 
   def _event_name_swipe_up()

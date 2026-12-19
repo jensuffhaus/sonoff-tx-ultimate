@@ -66,7 +66,8 @@ sonoff-tx-ultimate/
 │   ├── gui_main.be             # Main page + AJAX state/action endpoints
 │   ├── gui_basic.be            # Basic settings page
 │   ├── gui_zones.be            # Touch zones config page
-│   ├── gui_gestures.be         # Gestures config page
+│   ├── gui_multi.be            # Multi-touch config page
+│   ├── gui_gestures.be         # Gestures (swipes) config page
 │   ├── gui_animations.be       # Animation presets config page
 │   ├── gui_segments.be         # LED segments config page
 │   └── txultimate.json         # Default config (excluded from .tapp package)
@@ -121,7 +122,8 @@ TXUltimate.every_50ms()
 | `GUIMain` | `gui_main.be` | Main page and AJAX endpoints |
 | `GUIBasic` | `gui_basic.be` | Basic settings page |
 | `GUIZones` | `gui_zones.be` | Touch zones page |
-| `GUIGestures` | `gui_gestures.be` | Gestures page |
+| `GUIMulti` | `gui_multi.be` | Multi-touch page |
+| `GUIGestures` | `gui_gestures.be` | Gestures (swipes) page |
 | `GUIAnimations` | `gui_animations.be` | Animation presets page |
 | `GUISegments` | `gui_segments.be` | LED segments page |
 
@@ -152,9 +154,11 @@ The central hub. Implements the Tasmota `Driver` interface and orchestrates ever
 | `_do_press(channel)` | Finger landed: stop the tap window so it cannot expire while the finger is down |
 | `_do_release(channel, duration)` | Press released: hold if it reached the channel's shortest hold, otherwise a tap |
 | `_do_hold(channel, duration)` | Fire the matching hold of each zone on the channel |
-| `_do_multi/swipe_up/swipe_down()` | Handle remaining gesture types |
+| `_do_multi()` | Multi-touch: a tap on `MULTI_CHANNEL` (11) through `_track_tap` |
+| `_do_swipe_up/swipe_down()` | Handle swipe gestures |
 | `_track_tap(channel)` | Accumulate taps into a sequence, evaluate zone contention |
-| `_get_contending_zones()` | Filter tap-enabled zones where all tapped channels match |
+| `_multi_zone()` | Multi-touch taps as a zone on channel 11 |
+| `_get_contending_zones()` | Filter tap-enabled zones (including the multi-touch zone) where all tapped channels match |
 | `_effective_max_taps(zones)` | Deepest tap depth across a set of zones |
 | `_arm_tap_timer()` | (Re)start the tap window using the native Tasmota timer `txu_tap` |
 | `_on_tap_timeout()` | Fire or cancel the sequence when the tap window expires |
@@ -169,7 +173,7 @@ The central hub. Implements the Tasmota `Driver` interface and orchestrates ever
 | `_get_animation_callback(preset, mask)` | Resolve preset name to animation closure |
 | `_mqtt_connected()` | Retry loop — publishes all MQTT discovery + states when connected |
 | `_publish_event_entity()` | Publish one MQTT event entity per event type |
-| `_event_name_tap(zone, count)`, `_event_name_hold(zone, hold)`, `_event_name_multi()`, `_event_name_swipe_up()`, `_event_name_swipe_down()` | Build each event name; used both when firing and for discovery so the names always match |
+| `_event_name_tap(zone, count)`, `_event_name_hold(zone, hold)`, `_event_name_multi(count)`, `_event_name_swipe_up()`, `_event_name_swipe_down()` | Build each event name; used both when firing and for discovery so the names always match |
 | `_send_event(event_type)` | Fire a named MQTT event |
 | `_publish_light(id, name)` | Publish HA light discovery for a segment |
 | `_publish_light_state(name, state)` | Publish current segment state to MQTT |
@@ -183,7 +187,7 @@ The central hub. Implements the Tasmota `Driver` interface and orchestrates ever
 | `tap_cooldown` | bool | Blocking state — ignore new taps |
 | `contending_zones` | list | Zones still in contention for current sequence |
 
-The tap window is not stored as a deadline. Each tap (re)starts a native Tasmota timer named `txu_tap`, and `_on_tap_timeout()` runs when it expires. The window measures the gap between presses: a finger landing (`_do_press`) removes the timer, so it cannot expire during the press. The press then ends with a tap, which re-arms the window, or with a hold, multi-touch or swipe, which cancels the sequence. If that closing frame were lost, the sequence would stay open until the next tap. Do not compare `tasmota.millis()` values for this: the counter goes negative after about 24.8 days of uptime, which previously stopped tap timeouts from ever firing (see Development Notes).
+The tap window is not stored as a deadline. Each tap (re)starts a native Tasmota timer named `txu_tap`, and `_on_tap_timeout()` runs when it expires. The window measures the gap between presses: a finger landing (`_do_press`) removes the timer, so it cannot expire during the press. The press then ends with a tap or multi-touch, which re-arms the window, or with a hold or swipe, which cancels the sequence. If that closing frame were lost, the sequence would stay open until the next tap. Do not compare `tasmota.millis()` values for this: the counter goes negative after about 24.8 days of uptime, which previously stopped tap timeouts from ever firing (see Development Notes).
 
 ---
 
@@ -338,7 +342,7 @@ All settings live in `txultimate.json` on the device filesystem. The file is exc
 | `power_relays` | array | `[]` | Relay → LED indicator mapping |
 | `segments` | array | `[]` | Named LED group definitions |
 | `zones` | array | `[]` | Touch zone definitions |
-| `multi` | object | `{}` | Relay actions for multi-touch gesture |
+| `multi` | object | `{"taps": []}` | Multi-touch tap list, same format as a zone's `taps` |
 | `swipe_up` | object | `{}` | Relay actions for swipe up gesture |
 | `swipe_down` | object | `{}` | Relay actions for swipe down gesture |
 
@@ -465,6 +469,21 @@ A hold is triggered in one of two ways, and both are handled the same:
 
 `_do_hold(channel, duration)` cancels any open tap sequence. For each hold-enabled zone containing the channel, it picks the hold with the highest `min_ms` that is not above `duration`. It then applies `multi_zone_behavior` to the zones with a matching hold, and fires their relay actions and MQTT events. With `best-match`, only the matches with the highest `min_ms`, then the fewest zone channels, remain.
 
+### Multi-touch
+
+The touch controller reports multi-touch as code `0B` (11), in the same range as channels 1–10. `_do_multi()` therefore calls `_track_tap(MULTI_CHANNEL)`, and `_multi_zone()` adds a zone with channel 11 and the `multi.taps` list to the contending zones. Multi-touch taps get the tap window, `max_tap_behavior`, cooldown and tap LED feedback from the normal tap sequence. No configured zone contains channel 11, so mixing normal taps and multi-touches in one sequence cancels it. When the zone fires, `_fire_tap_sequence` sends `MULTI_{count}` instead of a `TAP_` event.
+
+```json
+"multi": {
+  "taps": [
+    {"leds": [], "color": "#080800", "on": [], "off": [], "toggle": [5]},
+    {"leds": [], "color": "#080800", "on": [], "off": [1, 2, 3, 4], "toggle": []}
+  ]
+}
+```
+
+A v1 `multi` block (`on_relays`, `off_relays`, `toggle_relays`) is converted on load into tap 1, so `MULTI_1` replaces the old `MULTI` event.
+
 ---
 
 ## LED Rendering Pipeline
@@ -501,7 +520,7 @@ Each touch event is published as a separate MQTT event entity via HA MQTT discov
 - **State topic:** `txu/{device_topic}/event/{event_name}`
 - **Payload:** `{"event_type": "fired"}` (not retained)
 
-Event names are built from zone config: `TAP_{zone_name}_{depth}`, `HOLD_{zone_name}` for an unnamed hold or `HOLD_{zone_name}_{hold_name}` for a named one, plus `MULTI`, `SWIPE_UP`, `SWIPE_DN`. Spaces in names become underscores.
+Event names are built from zone config: `TAP_{zone_name}_{depth}`, `HOLD_{zone_name}` for an unnamed hold or `HOLD_{zone_name}_{hold_name}` for a named one, plus `MULTI_{depth}`, `SWIPE_UP`, `SWIPE_DN`. Spaces in names become underscores.
 
 ### Segment lights
 
@@ -527,9 +546,10 @@ All pages are served by the `GUI` driver. Routes are registered in `gui.be` via 
 | Route | Handler class | Purpose |
 |---|---|---|
 | `/txumain` | `GUIMain` | Dashboard — segment controls, tap/gesture simulation |
-| `/txubasic` | `GUIBasic` | Hardware variant, background color, startup animation, smart toggle |
+| `/txubasic` | `GUIBasic` | Hardware variant, background color, startup animation, smart toggle, tap settings (tap window, max tap behavior, multi-zone behavior, tap LED feedback, cancel animation) |
 | `/txuzones` | `GUIZones` | Touch zone definitions (channels, tap configs, hold configs) |
-| `/txugestures` | `GUIGestures` | Multi-touch, swipe up/down relay actions |
+| `/txumulti` | `GUIMulti` | Multi-touch taps |
+| `/txugestures` | `GUIGestures` | Swipe up/down relay actions |
 | `/txuanimations` | `GUIAnimations` | Animation preset library |
 | `/txusegments` | `GUISegments` | LED segment groups, colors, relay links |
 | `/txumain_action` | `GUIMain` | AJAX: segment toggle, tap/gesture simulation, color change |

@@ -143,6 +143,7 @@ helpers.render_navigation = def (current_page)
     ['txubasic', 'Basic Settings'],
     ['txugestures', 'Gestures'],
     ['txuzones', 'Touch Zones'],
+    ['txumulti', 'Multi-Touch'],
     ['txuanimations', 'Animations'],
     ['txusegments', 'LED Segments']
   ]

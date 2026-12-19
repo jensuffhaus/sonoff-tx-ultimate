@@ -5,6 +5,7 @@ import webserver
 import gui_basic
 import gui_gestures
 import gui_zones
+import gui_multi
 import gui_animations
 import gui_main
 import gui_segments
@@ -15,6 +16,7 @@ class GUI : Driver
   var gui_basic
   var gui_gestures
   var gui_zones
+  var gui_multi
   var gui_animations
   var gui_main
   var gui_segments
@@ -25,6 +27,7 @@ class GUI : Driver
     self.gui_basic = gui_basic(self.config)
     self.gui_gestures = gui_gestures(self.config)
     self.gui_zones = gui_zones(self.config)
+    self.gui_multi = gui_multi(self.config)
     self.gui_animations = gui_animations(self.config)
     self.gui_main = gui_main(txu)
     self.gui_segments = gui_segments(self.config)
@@ -40,6 +43,8 @@ class GUI : Driver
     webserver.on("/txugestures_save", / -> self.gui_gestures.handle_save(), webserver.HTTP_POST)
     webserver.on("/txuzones", / -> self.gui_zones.handle_page(), webserver.HTTP_GET)
     webserver.on("/txuzones_save", / -> self.gui_zones.handle_save(), webserver.HTTP_POST)
+    webserver.on("/txumulti", / -> self.gui_multi.handle_page(), webserver.HTTP_GET)
+    webserver.on("/txumulti_save", / -> self.gui_multi.handle_save(), webserver.HTTP_POST)
     webserver.on("/txuanimations", / -> self.gui_animations.handle_page(), webserver.HTTP_GET)
     webserver.on("/txuanimations_save", / -> self.gui_animations.handle_save(), webserver.HTTP_POST)
     webserver.on("/txusegments", / -> self.gui_segments.handle_page(), webserver.HTTP_GET)

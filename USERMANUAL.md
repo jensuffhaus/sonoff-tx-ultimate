@@ -11,6 +11,7 @@ Configuration and usage guide for the TX Ultimate custom firmware.
 - [Web UI Overview](#web-ui-overview)
 - [Basic Settings](#basic-settings)
 - [Touch Zones](#touch-zones)
+- [Multi-Touch](#multi-touch)
 - [Gestures](#gestures)
 - [LED Segments](#led-segments)
 - [Animations](#animations)
@@ -49,9 +50,10 @@ Navigation is available on every page:
 | Page | Purpose |
 |---|---|
 | **TX Ultimate** | Dashboard — segment toggles, color sliders, tap/gesture simulation |
-| **Basic Settings** | Hardware variant, background color, startup animation, relay toggle mode |
+| **Basic Settings** | Hardware variant, background color, startup animation, relay toggle mode, tap settings |
 | **Touch Zones** | Define touch zones — which channels they cover, tap sequences, hold actions |
-| **Gestures** | Configure multi-touch, swipe up, and swipe down relay actions |
+| **Multi-Touch** | Configure single, double, triple … multi-touch taps |
+| **Gestures** | Configure swipe up and swipe down relay actions |
 | **Animations** | Create and manage named animation presets |
 | **LED Segments** | Define LED groups with colors, animations, and relay links |
 
@@ -85,25 +87,9 @@ Controls how multiple relays behave when all are set to **Toggle** together:
 | Any On → All Off | Any relay on → all off; all off → all on |
 | Independent Toggle | Each relay toggles independently |
 
-### Power Relay LED Indicators
+### Tap Settings
 
-Each physical relay can illuminate specific LEDs when it is on. Configure the LED numbers and the on-color for each relay. Leave the on-color empty to disable the indicator for that relay.
-
----
-
-## Touch Zones
-
-Touch zones are the core of the tap and hold system. Each zone defines a group of touch channels and what happens when you tap or hold within that group.
-
-### How zones work
-
-The TX Ultimate panel has 10 touch channels (physical areas on the glass). When you touch the panel, the hardware reports which channel was activated.
-
-A zone **stays active** during a tap sequence as long as every tap so far has been on a channel belonging to that zone. Tapping outside a zone's channels eliminates it.
-
-If only one zone remains when the tap window expires, its action fires. If multiple zones remain, the **Multi-Zone Behavior** setting decides what happens.
-
-### General settings
+These apply to touch zones and multi-touch.
 
 **Tap Window** — how long (in milliseconds) the system waits after the last tap before firing. Touch the panel again within this window to add another tap to the sequence; the window is paused while your finger is down, so a slow press still counts. Range: 100–2000ms.
 
@@ -132,6 +118,24 @@ If only one zone remains when the tap window expires, its action fires. If multi
 | Accumulate | Each tap's LEDs are added on top of previous ones |
 
 **Cancel Animation** — animation to play when a sequence is cancelled. Only relevant for Cancel + Cooldown and Cancel + Restart modes.
+
+### Power Relay LED Indicators
+
+Each physical relay can illuminate specific LEDs when it is on. Configure the LED numbers and the on-color for each relay. Leave the on-color empty to disable the indicator for that relay.
+
+---
+
+## Touch Zones
+
+Touch zones are the core of the tap and hold system. Each zone defines a group of touch channels and what happens when you tap or hold within that group.
+
+### How zones work
+
+The TX Ultimate panel has 10 touch channels (physical areas on the glass). When you touch the panel, the hardware reports which channel was activated.
+
+A zone **stays active** during a tap sequence as long as every tap so far has been on a channel belonging to that zone. Tapping outside a zone's channels eliminates it.
+
+If only one zone remains when the tap window expires, its action fires. If multiple zones remain, the **Multi-Zone Behavior** setting decides what happens. The tap settings are on the **Basic Settings** page (see [Tap Settings](#tap-settings)).
 
 ### Configuring a zone
 
@@ -182,13 +186,19 @@ Tap and hold actions use zone edits immediately. LEDs that no zone used at boot 
 
 ---
 
+## Multi-Touch
+
+A multi-touch is two or more fingers touching the panel at the same time, anywhere on the panel. Multi-touch has its own page and works like a tap zone: add one tap entry per count with **+ Add Tap**. Tap 1 is a single multi-touch, tap 2 a double multi-touch, and so on. Each tap entry has **LEDs** and **Color** for feedback, and **On / Off / Toggle** relay actions.
+
+Multi-touch taps use the **Tap Window**, **Max Tap Behavior** and **Tap LED Feedback** settings from **Basic Settings**. A single multi-touch fires straight away only when it is the only entry and Max Tap Behavior is a Fire mode; otherwise it waits one tap window for a possible second multi-touch. Mixing normal taps and multi-touches in one sequence cancels it.
+
+The events are `MULTI_1`, `MULTI_2` and so on.
+
+---
+
 ## Gestures
 
 Gestures are panel-wide events that fire regardless of which channels are touched.
-
-### Multi-Touch
-
-Fires when two or more fingers touch the panel simultaneously. Configure relay On, Off, and Toggle actions.
 
 ### Swipe Up / Swipe Down
 
@@ -259,12 +269,13 @@ When the device boots and MQTT connects, it automatically publishes Home Assista
 
 ### What appears in HA
 
-**Event entities** — one per configured touch event. The event names are `TAP_{zone}_{depth}`, `HOLD_{zone}` or `HOLD_{zone}_{hold_name}`, `MULTI`, `SWIPE_UP` and `SWIPE_DN`. HA derives the entity ID from the device and event name, for example:
+**Event entities** — one per configured touch event. The event names are `TAP_{zone}_{depth}`, `HOLD_{zone}` or `HOLD_{zone}_{hold_name}`, `MULTI_{depth}`, `SWIPE_UP` and `SWIPE_DN`. HA derives the entity ID from the device and event name, for example:
 - `event.{device_name}_tap_{zone_name}_1` — single tap on a zone
 - `event.{device_name}_tap_{zone_name}_2` — double tap on a zone
 - `event.{device_name}_hold_{zone_name}` — unnamed hold on a zone
 - `event.{device_name}_hold_{zone_name}_{hold_name}` — named hold on a zone
-- `event.{device_name}_multi` — multi-touch
+- `event.{device_name}_multi_1` — single multi-touch
+- `event.{device_name}_multi_2` — double multi-touch
 - `event.{device_name}_swipe_up` / `event.{device_name}_swipe_dn`
 
 Each event entity fires with `event_type: fired`. Use them in HA automations under **Device → Trigger**.

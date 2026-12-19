@@ -16,9 +16,7 @@ class Settings
   var animation_presets
   var power_relays
   var segments
-  var multi_on_relays
-  var multi_off_relays
-  var multi_toggle_relays
+  var multi_taps
   var swipe_up_on_relays
   var swipe_up_off_relays
   var swipe_up_toggle_relays
@@ -85,10 +83,21 @@ class Settings
         end
       end
 
-      var multi = config.find('multi', {})
-      self.multi_on_relays = multi.find('on_relays', [])
-      self.multi_off_relays = multi.find('off_relays', [])
-      self.multi_toggle_relays = multi.find('toggle_relays', [])
+      var multi = config.find('multi')
+      if multi == nil
+        multi = {}
+      end
+      self.multi_taps = multi.find('taps')
+      if self.multi_taps == nil
+        # v1 format: the single multi-touch action becomes tap 1, so its event stays available
+        self.multi_taps = [{
+          'leds': [],
+          'color': '#080800',
+          'on': multi.find('on_relays', []),
+          'off': multi.find('off_relays', []),
+          'toggle': multi.find('toggle_relays', [])
+        }]
+      end
 
       var swipe_up = config.find('swipe_up', {})
       self.swipe_up_on_relays = swipe_up.find('on_relays', [])
@@ -120,9 +129,7 @@ class Settings
     self.power_relays = []
     self.segments = []
     self.zones = []
-    self.multi_on_relays = []
-    self.multi_off_relays = []
-    self.multi_toggle_relays = []
+    self.multi_taps = []
     self.swipe_up_on_relays = []
     self.swipe_up_off_relays = []
     self.swipe_up_toggle_relays = []
@@ -145,9 +152,7 @@ class Settings
       'power_relays': self.power_relays,
       'segments': self.segments,
       'multi': {
-        'on_relays': self.multi_on_relays,
-        'off_relays': self.multi_off_relays,
-        'toggle_relays': self.multi_toggle_relays
+        'taps': self.multi_taps
       },
       'swipe_up': {
         'on_relays': self.swipe_up_on_relays,

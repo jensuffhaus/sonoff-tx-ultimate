@@ -1,4 +1,4 @@
-# TX Ultimate Gesture Configuration (Multi-touch, Swipes)
+# TX Ultimate Gesture Configuration (Swipes)
 
 import webserver
 import helpers
@@ -31,30 +31,8 @@ class GUIGestures
     
     webserver.content_send("<form method='post' action='txugestures_save'>")
 
-    # Multi-touch
-    webserver.content_send("<fieldset><legend><b>&nbsp;Multi-Touch&nbsp;</b></legend>")
-    webserver.content_send("<p><b>On:</b><br>")
-    for i:1..relay_count
-      var checked = helpers.contains(self.config.multi_on_relays, i) ? " checked" : ""
-      webserver.content_send(f"<label><input type='checkbox' name='multi_on' value='{i}'{checked}>{i}</label> ")
-    end
-    webserver.content_send("</p>")
-    webserver.content_send("<p><b>Off:</b><br>")
-    for i:1..relay_count
-      var checked = helpers.contains(self.config.multi_off_relays, i) ? " checked" : ""
-      webserver.content_send(f"<label><input type='checkbox' name='multi_off' value='{i}'{checked}>{i}</label> ")
-    end
-    webserver.content_send("</p>")
-    webserver.content_send("<p><b>Toggle:</b><br>")
-    for i:1..relay_count
-      var checked = helpers.contains(self.config.multi_toggle_relays, i) ? " checked" : ""
-      webserver.content_send(f"<label><input type='checkbox' name='multi_toggle' value='{i}'{checked}>{i}</label> ")
-    end
-    webserver.content_send("</p>")
-    webserver.content_send("</fieldset>")
-
     # Swipe Up
-    webserver.content_send("<br><fieldset><legend><b>&nbsp;Swipe Up&nbsp;</b></legend>")
+    webserver.content_send("<fieldset><legend><b>&nbsp;Swipe Up&nbsp;</b></legend>")
     webserver.content_send("<p><b>On:</b><br>")
     for i:1..relay_count
       var checked = helpers.contains(self.config.swipe_up_on_relays, i) ? " checked" : ""
@@ -110,10 +88,6 @@ class GUIGestures
     try
       # Update gesture configurations from checkboxes
       var arg_count = webserver.arg_size()
-      
-      self.config.multi_on_relays = helpers.get_checkbox_values("multi_on", arg_count)
-      self.config.multi_off_relays = helpers.get_checkbox_values("multi_off", arg_count)
-      self.config.multi_toggle_relays = helpers.get_checkbox_values("multi_toggle", arg_count)
 
       self.config.swipe_up_on_relays = helpers.get_checkbox_values("swipe_up_on", arg_count)
       self.config.swipe_up_off_relays = helpers.get_checkbox_values("swipe_up_off", arg_count)

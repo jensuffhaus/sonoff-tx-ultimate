@@ -33,60 +33,6 @@ class GUIZones
 
     webserver.content_send("<form method='post' action='txuzones_save'>")
 
-    # --- General settings fieldset ---
-    webserver.content_send("<fieldset><legend><b>&nbsp;General&nbsp;</b></legend>")
-
-    # Tap Window
-    webserver.content_send("<p><b>Tap Window:</b><br>")
-    webserver.content_send("<input type='number' name='tap_window' value='" + str(self.config.tap_window) + "' min='100' max='2000' style='width:120px;'> ms</p>")
-
-    # Max Tap Behavior
-    webserver.content_send("<p><b>Max Tap Behavior:</b><br>")
-    webserver.content_send("<select name='max_behavior' id='max_behavior' onchange='toggleCancelAnimation()'>")
-    webserver.content_send("<option value='cancel-cooldown'" + (self.config.max_tap_behavior == 'cancel-cooldown' ? " selected" : "") + ">Cancel + Cooldown</option>")
-    webserver.content_send("<option value='cancel-restart'" + (self.config.max_tap_behavior == 'cancel-restart' ? " selected" : "") + ">Cancel + Restart</option>")
-    webserver.content_send("<option value='fire-cooldown'" + (self.config.max_tap_behavior == 'fire-cooldown' ? " selected" : "") + ">Fire + Cooldown</option>")
-    webserver.content_send("<option value='fire-restart'" + (self.config.max_tap_behavior == 'fire-restart' ? " selected" : "") + ">Fire + Restart</option>")
-    webserver.content_send("</select></p>")
-
-    # Multi-Zone Behavior
-    webserver.content_send("<p><b>Multi-Zone Behavior:</b><br>")
-    webserver.content_send("<select name='multi_zone_behavior'>")
-    webserver.content_send("<option value='fire-all'" + (self.config.multi_zone_behavior == 'fire-all' ? " selected" : "") + ">Fire All Zones</option>")
-    webserver.content_send("<option value='cancel'" + (self.config.multi_zone_behavior == 'cancel' ? " selected" : "") + ">Cancel (Ambiguous)</option>")
-    webserver.content_send("<option value='best-match'" + (self.config.multi_zone_behavior == 'best-match' ? " selected" : "") + ">Best Match(es)</option>")
-    webserver.content_send("</select></p>")
-
-    # Tap LED Feedback
-    webserver.content_send("<p><b>Tap LED Feedback:</b><br>")
-    webserver.content_send("<select name='tap_led_mode'>")
-    webserver.content_send("<option value='replace'" + (self.config.tap_led_mode == 'replace' ? " selected" : "") + ">Replace (current tap only)</option>")
-    webserver.content_send("<option value='accumulate'" + (self.config.tap_led_mode == 'accumulate' ? " selected" : "") + ">Accumulate (build up)</option>")
-    webserver.content_send("</select></p>")
-
-    # Cancel Animation (shown only for cancel-* tap modes)
-    webserver.content_send("<p id='cancel_animation_section' style='display:none;'><b>Cancel Animation:</b><br>")
-    webserver.content_send("<select name='cancel_animation' id='cancel_animation'>")
-    webserver.content_send("<option value='" + (self.config.cancel_animation == '' ? "' selected" : "'") + ">None</option>")
-    for preset : self.config.animation_presets
-      var pname = preset['name']
-      var sel = (self.config.cancel_animation == pname) ? ' selected' : ''
-      webserver.content_send(f"<option value='{pname}'{sel}>{pname}</option>")
-    end
-    webserver.content_send("</select></p>")
-
-    webserver.content_send("</fieldset>")
-
-    # JS: cancel animation visibility
-    webserver.content_send("<script>")
-    webserver.content_send("function toggleCancelAnimation(){")
-    webserver.content_send("var v=document.getElementById('max_behavior').value;")
-    webserver.content_send("var s=document.getElementById('cancel_animation_section');")
-    webserver.content_send("s.style.display=(v==='cancel-cooldown'||v==='cancel-restart')?'block':'none';")
-    webserver.content_send("}")
-    webserver.content_send("toggleCancelAnimation();")
-    webserver.content_send("</script>")
-
     # --- Zone fieldsets ---
     var zone_count = size(self.config.zones)
 
@@ -99,7 +45,9 @@ class GUIZones
       var hold_enabled = zone.find('hold_enabled', false)
       var zone_holds = zone.find('holds', [])
 
-      webserver.content_send("<br>")
+      if zi > 0
+        webserver.content_send("<br>")
+      end
       webserver.content_send(f"<fieldset id='zone_{zi}'>")
       webserver.content_send(f"<legend><b>&nbsp;Zone {zi+1}&nbsp;</b></legend>")
 
@@ -370,27 +318,6 @@ class GUIZones
 
   def handle_save()
     try
-      # --- General settings ---
-      if webserver.has_arg("tap_window")
-        self.config.tap_window = int(webserver.arg("tap_window"))
-      end
-
-      if webserver.has_arg("max_behavior")
-        self.config.max_tap_behavior = webserver.arg("max_behavior")
-      end
-
-      if webserver.has_arg("multi_zone_behavior")
-        self.config.multi_zone_behavior = webserver.arg("multi_zone_behavior")
-      end
-
-      if webserver.has_arg("tap_led_mode")
-        self.config.tap_led_mode = webserver.arg("tap_led_mode")
-      end
-
-      if webserver.has_arg("cancel_animation")
-        self.config.cancel_animation = webserver.arg("cancel_animation")
-      end
-
       # --- Zones ---
       var arg_count = webserver.arg_size()
       var max_zone_idx = -1

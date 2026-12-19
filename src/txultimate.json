@@ -79,9 +79,15 @@
 		}
 	],
 	"multi": {
-		"on_relays": [],
-		"off_relays": [],
-		"toggle_relays": [5]
+		"taps": [
+			{
+				"leds": [],
+				"color": "#080800",
+				"on": [],
+				"off": [],
+				"toggle": [5]
+			}
+		]
 	},
 	"swipe_up": {
 		"on_relays": [1, 2],

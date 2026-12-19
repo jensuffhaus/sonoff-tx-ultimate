@@ -133,12 +133,13 @@ class GUIMain
     # Tap simulation section
     webserver.content_send("<fieldset><legend><b>&nbsp;Tap Simulation&nbsp;</b></legend>")
 
-    var zone_count = size(self.config.zones)
+    var sim_zones = self.config.zones + (size(self.config.multi_taps) > 0 ? [self.txu._multi_zone()] : [])
+    var zone_count = size(sim_zones)
     if zone_count == 0
       webserver.content_send("<p><small style='color:#aaa;'>No zones configured.</small></p>")
     else
       for zi:0..zone_count-1
-        var zone = self.config.zones[zi]
+        var zone = sim_zones[zi]
 
         # Only show simulation for tap-enabled zones
         if !zone.find('tap_enabled', true)
