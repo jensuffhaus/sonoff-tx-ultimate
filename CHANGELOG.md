@@ -5,6 +5,7 @@
 ### Breaking changes
 
 - **Multi-touch event renamed from `MULTI` to `MULTI_1`.** Multi-touch now supports tap sequences like the touch zones, with `MULTI_1`, `MULTI_2` and so on, matching `TAP_{zone}_1`, `TAP_{zone}_2`. Home Assistant automations that use the `MULTI` event must be switched to `MULTI_1`. The old `MULTI` entity stays in Home Assistant until you remove it (see "Rebuilding HA entities" in the user manual).
+- **Swipe down event renamed from `SWIPE_DN` to `SWIPE_DOWN`**, to match `SWIPE_UP`. Home Assistant automations that use `SWIPE_DN` must be switched to `SWIPE_DOWN`. The old entity stays in Home Assistant until you remove it.
 - **Configuration format changed for holds and multi-touch.** A zone's `hold` became a `holds` list, and `multi` became a `taps` list. Your existing `txultimate.json` is converted automatically when v2 loads it, and saved in the new format the next time you save the Touch Zones or Multi-Touch page. A config saved by v2 loses its holds and multi-touch actions if you go back to v1, so download a backup of `txultimate.json` before upgrading.
 
 ### New
@@ -12,11 +13,13 @@
 - **Holds by duration.** Each zone can have several holds, each with a minimum duration (100–5000 ms), its own relay actions and an optional name. A hold applies from its minimum up to the next hold's minimum. Named holds send `HOLD_{zone}_{name}`; unnamed holds keep sending `HOLD_{zone}`.
 - **Faster holds.** A press now counts as a hold as soon as it is longer than the shortest hold on that channel and fires when you lift your finger. Before, every hold took 5 seconds. The panel's own 5 second hold still works and fires the hold with the highest minimum.
 - **Multi-touch taps.** Multi-touch works like a tap zone: a single, double or triple multi-touch can each do something different, with their own LED feedback. Set them up on the new Multi-Touch page. They use the Tap Window and Max Tap Behavior from Basic Settings, and the dashboard can simulate them. Your existing multi-touch action becomes tap 1 automatically.
+- **Swipe details in Home Assistant.** `SWIPE_UP` and `SWIPE_DOWN` events now include `start`, `stop`, `length` and `duration` as attributes, so automations can react differently to short and long, slow and fast swipes.
 - **Best Match(es)** option for Multi-Zone Behavior. When zones overlap, only the best match fires: for taps the smallest zone, for holds the hold with the highest minimum that the press reached. Equally good matches fire together.
 
 ### Improved
 
 - **Tap settings moved to Basic Settings.** Tap Window, Max Tap Behavior, Multi-Zone Behavior, Tap LED Feedback and Cancel Animation are now on the Basic Settings page, because they apply to touch zones and multi-touch alike.
+- **Gestures page renamed to Swipes**, since swipes are the only thing left on it.
 
 - **The tap window no longer runs while your finger is on the panel.** It only measures the time between lifting your finger and touching again, so slow or firm taps still count as part of a double tap, and a shorter tap window can be used.
 - **More reliable touch detection**, based on the corrected message decoding below.
@@ -41,7 +44,7 @@ The messages from the touch controller were analysed again on a real device. Sev
 2. Upload the new `txultimate.tapp` only, not the `txultimate.json` from the release.
 3. Restart the device.
 4. Open **Touch Zones** and **Multi-Touch** and click **Save** on each to write the config in the new format.
-5. In Home Assistant, change automations that use `MULTI` to `MULTI_1`, and remove the old `MULTI` entity.
+5. In Home Assistant, change automations that use `MULTI` to `MULTI_1` and `SWIPE_DN` to `SWIPE_DOWN`, and remove the old `MULTI` and `SWIPE_DN` entities.
 
 ## v1.0.0
 

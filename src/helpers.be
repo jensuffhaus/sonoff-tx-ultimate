@@ -141,9 +141,9 @@ helpers.render_navigation = def (current_page)
   var nav_items = [
     ['txumain', 'TX Ultimate'],
     ['txubasic', 'Basic Settings'],
-    ['txugestures', 'Gestures'],
     ['txuzones', 'Touch Zones'],
     ['txumulti', 'Multi-Touch'],
+    ['txuswipes', 'Swipes'],
     ['txuanimations', 'Animations'],
     ['txusegments', 'LED Segments']
   ]

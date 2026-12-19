@@ -57,8 +57,8 @@ class TXUltimate : Driver
       .on_tap(/channel, duration -> self._do_release(channel, duration))
       .on_hold(/channel -> self._do_hold(channel, self.HARDWARE_HOLD_MS))
       .on_multi(/-> self._do_multi())
-      .on_swipe_up(/from, to -> self._do_swipe_up(from, to))
-      .on_swipe_down(/from, to -> self._do_swipe_down(from, to))
+      .on_swipe_up(/start, stop, duration -> self._do_swipe_up(start, stop, duration))
+      .on_swipe_down(/start, stop, duration -> self._do_swipe_down(start, stop, duration))
 
     var status = tasmota.cmd("Status")["Status"]
     self.device_topic = status["Topic"]
@@ -361,24 +361,35 @@ class TXUltimate : Driver
     self._track_tap(self.MULTI_CHANNEL)
   end
 
-  def _do_swipe_up(from, to)
+  # start/stop are channels 1-10 (up runs from high to low), duration is ms or nil.
+  # The swipe details are only sent to HA, the relay actions do not use them.
+  def _do_swipe_up(start, stop, duration)
     self._cancel_tap_sequence(false)
     self._apply_relay_actions(
       self.config.swipe_up_on_relays,
       self.config.swipe_up_off_relays,
       self.config.swipe_up_toggle_relays
     )
-    self._send_event(self._event_name_swipe_up())
+    var data = {'start': start, 'stop': stop, 'length': start - stop + 1}
+    if duration != nil
+      data['duration'] = duration
+    end
+    self._send_event(self._event_name_swipe_up(), data)
   end
 
-  def _do_swipe_down(from, to)
+  # start/stop are channels 1-10 (down runs from low to high), duration is ms or nil
+  def _do_swipe_down(start, stop, duration)
     self._cancel_tap_sequence(false)
     self._apply_relay_actions(
       self.config.swipe_down_on_relays,
       self.config.swipe_down_off_relays,
       self.config.swipe_down_toggle_relays
     )
-    self._send_event(self._event_name_swipe_down())
+    var data = {'start': start, 'stop': stop, 'length': stop - start + 1}
+    if duration != nil
+      data['duration'] = duration
+    end
+    self._send_event(self._event_name_swipe_down(), data)
   end
 
 
@@ -1017,12 +1028,19 @@ class TXUltimate : Driver
   end
 
   def _event_name_swipe_down()
-    return "SWIPE_DN"
+    return "SWIPE_DOWN"
   end
 
-  def _send_event(event_name)
+  # data: optional map of extra fields, sent next to event_type and shown as attributes in HA
+  def _send_event(event_name, data)
     var topic = helpers.sanitize_topic("txu/" + self.device_topic + "/event/" + event_name)
-    mqtt.publish(topic, "{\"event_type\":\"fired\"}")
+    var payload = {'event_type': 'fired'}
+    if data != nil
+      for key : data.keys()
+        payload[key] = data[key]
+      end
+    end
+    mqtt.publish(topic, json.dump(payload))
   end
 
   def _publish_light(segment_name, friendly_name)

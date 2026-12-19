@@ -12,7 +12,7 @@ Configuration and usage guide for the TX Ultimate custom firmware.
 - [Basic Settings](#basic-settings)
 - [Touch Zones](#touch-zones)
 - [Multi-Touch](#multi-touch)
-- [Gestures](#gestures)
+- [Swipes](#swipes)
 - [LED Segments](#led-segments)
 - [Animations](#animations)
 - [Home Assistant Integration](#home-assistant-integration)
@@ -53,7 +53,7 @@ Navigation is available on every page:
 | **Basic Settings** | Hardware variant, background color, startup animation, relay toggle mode, tap settings |
 | **Touch Zones** | Define touch zones — which channels they cover, tap sequences, hold actions |
 | **Multi-Touch** | Configure single, double, triple … multi-touch taps |
-| **Gestures** | Configure swipe up and swipe down relay actions |
+| **Swipes** | Configure swipe up and swipe down relay actions |
 | **Animations** | Create and manage named animation presets |
 | **LED Segments** | Define LED groups with colors, animations, and relay links |
 
@@ -196,13 +196,15 @@ The events are `MULTI_1`, `MULTI_2` and so on.
 
 ---
 
-## Gestures
+## Swipes
 
-Gestures are panel-wide events that fire regardless of which channels are touched.
+Swipes are panel-wide and fire wherever the finger starts.
 
 ### Swipe Up / Swipe Down
 
 Fires when a finger slides up or down across the panel. Configure relay On, Off, and Toggle actions independently for each direction.
+
+The `SWIPE_UP` and `SWIPE_DOWN` events also tell Home Assistant where the swipe started and stopped, how long it was and how long it took (see [Swipe details](#swipe-details)). Use those to react differently to short and long swipes, or to set a level from the swipe position.
 
 ---
 
@@ -269,16 +271,42 @@ When the device boots and MQTT connects, it automatically publishes Home Assista
 
 ### What appears in HA
 
-**Event entities** — one per configured touch event. The event names are `TAP_{zone}_{depth}`, `HOLD_{zone}` or `HOLD_{zone}_{hold_name}`, `MULTI_{depth}`, `SWIPE_UP` and `SWIPE_DN`. HA derives the entity ID from the device and event name, for example:
+**Event entities** — one per configured touch event. The event names are `TAP_{zone}_{depth}`, `HOLD_{zone}` or `HOLD_{zone}_{hold_name}`, `MULTI_{depth}`, `SWIPE_UP` and `SWIPE_DOWN`. HA derives the entity ID from the device and event name, for example:
 - `event.{device_name}_tap_{zone_name}_1` — single tap on a zone
 - `event.{device_name}_tap_{zone_name}_2` — double tap on a zone
 - `event.{device_name}_hold_{zone_name}` — unnamed hold on a zone
 - `event.{device_name}_hold_{zone_name}_{hold_name}` — named hold on a zone
 - `event.{device_name}_multi_1` — single multi-touch
 - `event.{device_name}_multi_2` — double multi-touch
-- `event.{device_name}_swipe_up` / `event.{device_name}_swipe_dn`
+- `event.{device_name}_swipe_up` / `event.{device_name}_swipe_down`
 
 Each event entity fires with `event_type: fired`. Use them in HA automations under **Device → Trigger**.
+
+#### Swipe details
+
+Swipe events carry extra attributes:
+
+| Attribute | Meaning |
+|---|---|
+| `start` | Channel where the swipe started (1–10, 1 is the top) |
+| `stop` | Channel where the swipe stopped |
+| `length` | Number of channels covered, 1–10 |
+| `duration` | How long the swipe took in milliseconds. Missing if the panel did not report the finger landing, and for swipes simulated from the dashboard. |
+
+Example: only react to long swipes down.
+
+```yaml
+triggers:
+  - trigger: state
+    entity_id: event.office_swipe_down
+conditions:
+  - condition: template
+    value_template: "{{ trigger.to_state.attributes.length >= 8 }}"
+actions:
+  - action: light.turn_off
+    target:
+      area_id: office
+```
 
 **Light entities** — one per configured segment:
 - Static segments support RGB color and brightness control

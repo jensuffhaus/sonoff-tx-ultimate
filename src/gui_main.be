@@ -465,9 +465,9 @@ class GUIMain
       elif gesture == "multi"
         self.txu._do_multi()
       elif gesture == "swipe_up"
-        self.txu._do_swipe_up(1, 10)
+        self.txu._do_swipe_up(10, 1, nil)  # full panel, bottom to top
       elif gesture == "swipe_down"
-        self.txu._do_swipe_down(10, 1)
+        self.txu._do_swipe_down(1, 10, nil)  # full panel, top to bottom
       end
     end
 

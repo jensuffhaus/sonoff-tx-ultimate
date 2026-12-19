@@ -67,7 +67,7 @@ sonoff-tx-ultimate/
 │   ├── gui_basic.be            # Basic settings page
 │   ├── gui_zones.be            # Touch zones config page
 │   ├── gui_multi.be            # Multi-touch config page
-│   ├── gui_gestures.be         # Gestures (swipes) config page
+│   ├── gui_swipes.be           # Swipes config page
 │   ├── gui_animations.be       # Animation presets config page
 │   ├── gui_segments.be         # LED segments config page
 │   └── txultimate.json         # Default config (excluded from .tapp package)
@@ -123,7 +123,7 @@ TXUltimate.every_50ms()
 | `GUIBasic` | `gui_basic.be` | Basic settings page |
 | `GUIZones` | `gui_zones.be` | Touch zones page |
 | `GUIMulti` | `gui_multi.be` | Multi-touch page |
-| `GUIGestures` | `gui_gestures.be` | Gestures (swipes) page |
+| `GUISwipes` | `gui_swipes.be` | Swipes page |
 | `GUIAnimations` | `gui_animations.be` | Animation presets page |
 | `GUISegments` | `gui_segments.be` | LED segments page |
 
@@ -155,7 +155,7 @@ The central hub. Implements the Tasmota `Driver` interface and orchestrates ever
 | `_do_release(channel, duration)` | Press released: hold if it reached the channel's shortest hold, otherwise a tap |
 | `_do_hold(channel, duration)` | Fire the matching hold of each zone on the channel |
 | `_do_multi()` | Multi-touch: a tap on `MULTI_CHANNEL` (11) through `_track_tap` |
-| `_do_swipe_up/swipe_down()` | Handle swipe gestures |
+| `_do_swipe_up/swipe_down(start, stop, duration)` | Handle swipes: relay actions, and an MQTT event with the swipe details |
 | `_track_tap(channel)` | Accumulate taps into a sequence, evaluate zone contention |
 | `_multi_zone()` | Multi-touch taps as a zone on channel 11 |
 | `_get_contending_zones()` | Filter tap-enabled zones (including the multi-touch zone) where all tapped channels match |
@@ -174,7 +174,7 @@ The central hub. Implements the Tasmota `Driver` interface and orchestrates ever
 | `_mqtt_connected()` | Retry loop — publishes all MQTT discovery + states when connected |
 | `_publish_event_entity()` | Publish one MQTT event entity per event type |
 | `_event_name_tap(zone, count)`, `_event_name_hold(zone, hold)`, `_event_name_multi(count)`, `_event_name_swipe_up()`, `_event_name_swipe_down()` | Build each event name; used both when firing and for discovery so the names always match |
-| `_send_event(event_type)` | Fire a named MQTT event |
+| `_send_event(event_name, data)` | Fire a named MQTT event; `data` is an optional map of extra payload fields |
 | `_publish_light(id, name)` | Publish HA light discovery for a segment |
 | `_publish_light_state(name, state)` | Publish current segment state to MQTT |
 
@@ -518,9 +518,21 @@ Each touch event is published as a separate MQTT event entity via HA MQTT discov
 
 - **Discovery topic:** `homeassistant/event/{device_topic}/{event_name}/config`
 - **State topic:** `txu/{device_topic}/event/{event_name}`
-- **Payload:** `{"event_type": "fired"}` (not retained)
+- **Payload:** `{"event_type": "fired"}`, plus swipe details for swipe events (not retained)
 
-Event names are built from zone config: `TAP_{zone_name}_{depth}`, `HOLD_{zone_name}` for an unnamed hold or `HOLD_{zone_name}_{hold_name}` for a named one, plus `MULTI_{depth}`, `SWIPE_UP`, `SWIPE_DN`. Spaces in names become underscores.
+Event names are built from zone config: `TAP_{zone_name}_{depth}`, `HOLD_{zone_name}` for an unnamed hold or `HOLD_{zone_name}_{hold_name}` for a named one, plus `MULTI_{depth}`, `SWIPE_UP`, `SWIPE_DOWN`. Spaces in names become underscores.
+
+Swipe events add the swipe details, which HA exposes as attributes of the event entity:
+
+```json
+{"event_type": "fired", "start": 2, "stop": 9, "length": 8, "duration": 450}
+```
+
+- `start`, `stop` — first and last channel (1–10). `SWIPE_DOWN` runs from low to high, `SWIPE_UP` from high to low.
+- `length` — number of channels from start to stop, `|start - stop| + 1`.
+- `duration` — ms from finger landing to the swipe frame. Omitted when the landing frame was not seen, and for swipes simulated from the dashboard.
+
+Other events carry no extra fields: their behaviour is configured on the device. The swipe details are only used in HA, the device's own swipe relay actions do not depend on them.
 
 ### Segment lights
 
@@ -549,7 +561,7 @@ All pages are served by the `GUI` driver. Routes are registered in `gui.be` via 
 | `/txubasic` | `GUIBasic` | Hardware variant, background color, startup animation, smart toggle, tap settings (tap window, max tap behavior, multi-zone behavior, tap LED feedback, cancel animation) |
 | `/txuzones` | `GUIZones` | Touch zone definitions (channels, tap configs, hold configs) |
 | `/txumulti` | `GUIMulti` | Multi-touch taps |
-| `/txugestures` | `GUIGestures` | Swipe up/down relay actions |
+| `/txuswipes` | `GUISwipes` | Swipe up/down relay actions |
 | `/txuanimations` | `GUIAnimations` | Animation preset library |
 | `/txusegments` | `GUISegments` | LED segment groups, colors, relay links |
 | `/txumain_action` | `GUIMain` | AJAX: segment toggle, tap/gesture simulation, color change |

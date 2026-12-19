@@ -1,9 +1,9 @@
-# TX Ultimate Gesture Configuration (Swipes)
+# TX Ultimate Swipe Configuration
 
 import webserver
 import helpers
 
-class GUIGestures
+class GUISwipes
   var config
 
   def init(config)
@@ -18,7 +18,7 @@ class GUIGestures
       relay_count = 8  # Default
     end
 
-    webserver.content_start("Gestures")
+    webserver.content_start("Swipes")
     webserver.content_send_style()
 
     # Show success message if redirected after save
@@ -27,9 +27,9 @@ class GUIGestures
     end
 
     # Page title (Tasmota style)
-    webserver.content_send("<div style='padding:0px 5px;text-align:center;'><h3><hr>TXU - Gestures<hr></h3></div>")
+    webserver.content_send("<div style='padding:0px 5px;text-align:center;'><h3><hr>TXU - Swipes<hr></h3></div>")
     
-    webserver.content_send("<form method='post' action='txugestures_save'>")
+    webserver.content_send("<form method='post' action='txuswipes_save'>")
 
     # Swipe Up
     webserver.content_send("<fieldset><legend><b>&nbsp;Swipe Up&nbsp;</b></legend>")
@@ -79,14 +79,14 @@ class GUIGestures
     webserver.content_send("</form>")
 
     # Navigation menu
-    webserver.content_send(helpers.render_navigation("txugestures"))
+    webserver.content_send(helpers.render_navigation("txuswipes"))
     webserver.content_button(webserver.BUTTON_MAIN)
     webserver.content_stop()
   end
 
   def handle_save()
     try
-      # Update gesture configurations from checkboxes
+      # Update swipe configurations from checkboxes
       var arg_count = webserver.arg_size()
 
       self.config.swipe_up_on_relays = helpers.get_checkbox_values("swipe_up_on", arg_count)
@@ -103,13 +103,13 @@ class GUIGestures
         self.config.reload()
 
         # Redirect back to page with success indicator
-        webserver.redirect("/txugestures?saved=1")
+        webserver.redirect("/txuswipes?saved=1")
         webserver.content_stop()
       else
         webserver.content_start("Save Error")
         webserver.content_send_style()
         webserver.content_send("<p><b>Failed to save!</b></p>")
-        webserver.content_send("<p><form action='/txugestures' method='get'><button>Back</button></form></p>")
+        webserver.content_send("<p><form action='/txuswipes' method='get'><button>Back</button></form></p>")
         webserver.content_stop()
       end
 
@@ -117,10 +117,10 @@ class GUIGestures
       webserver.content_start("Error")
       webserver.content_send_style()
       webserver.content_send(f"<p><b>Error:</b> {e} - {m}</p>")
-      webserver.content_send("<p><form action='txu_gestures' method='get'><button>Back</button></form></p>")
+      webserver.content_send("<p><form action='/txuswipes' method='get'><button>Back</button></form></p>")
       webserver.content_stop()
     end
   end
 end
 
-return GUIGestures
+return GUISwipes

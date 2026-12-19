@@ -3,7 +3,7 @@
 
 import webserver
 import gui_basic
-import gui_gestures
+import gui_swipes
 import gui_zones
 import gui_multi
 import gui_animations
@@ -14,7 +14,7 @@ class GUI : Driver
   var txu
   var config
   var gui_basic
-  var gui_gestures
+  var gui_swipes
   var gui_zones
   var gui_multi
   var gui_animations
@@ -25,7 +25,7 @@ class GUI : Driver
     self.txu = txu
     self.config = txu.config
     self.gui_basic = gui_basic(self.config)
-    self.gui_gestures = gui_gestures(self.config)
+    self.gui_swipes = gui_swipes(self.config)
     self.gui_zones = gui_zones(self.config)
     self.gui_multi = gui_multi(self.config)
     self.gui_animations = gui_animations(self.config)
@@ -39,8 +39,8 @@ class GUI : Driver
   def web_add_handler()
     webserver.on("/txubasic", / -> self.gui_basic.handle_page(), webserver.HTTP_GET)
     webserver.on("/txubasic_save", / -> self.gui_basic.handle_save(), webserver.HTTP_POST)
-    webserver.on("/txugestures", / -> self.gui_gestures.handle_page(), webserver.HTTP_GET)
-    webserver.on("/txugestures_save", / -> self.gui_gestures.handle_save(), webserver.HTTP_POST)
+    webserver.on("/txuswipes", / -> self.gui_swipes.handle_page(), webserver.HTTP_GET)
+    webserver.on("/txuswipes_save", / -> self.gui_swipes.handle_save(), webserver.HTTP_POST)
     webserver.on("/txuzones", / -> self.gui_zones.handle_page(), webserver.HTTP_GET)
     webserver.on("/txuzones_save", / -> self.gui_zones.handle_save(), webserver.HTTP_POST)
     webserver.on("/txumulti", / -> self.gui_multi.handle_page(), webserver.HTTP_GET)
