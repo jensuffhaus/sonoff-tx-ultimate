@@ -14,6 +14,8 @@ import gui
 import helpers
 
 class TXUltimate : Driver
+  static HARDWARE_HOLD_MS = 5000  # the touch controller sends its own hold this long after landing
+
   var touch
   var config
 
@@ -51,8 +53,8 @@ class TXUltimate : Driver
     self.touch = txu_touch(tx, rx, 115200)
     self.touch
       .on_press(/channel -> self._do_press(channel))
-      .on_tap(/channel -> self._track_tap(channel))
-      .on_hold(/channel -> self._do_hold(channel))
+      .on_tap(/channel, duration -> self._do_release(channel, duration))
+      .on_hold(/channel -> self._do_hold(channel, self.HARDWARE_HOLD_MS))
       .on_multi(/-> self._do_multi())
       .on_swipe_up(/from, to -> self._do_swipe_up(from, to))
       .on_swipe_down(/from, to -> self._do_swipe_down(from, to))
@@ -392,8 +394,27 @@ class TXUltimate : Driver
       return false
     end
 
-    # fire-all (default) or single zone: fire whatever is contending
-    return self._fire_zones(self.contending_zones)
+    var zones = self.contending_zones
+
+    # best-match: of the zones with a tap at this count, fire those with the fewest channels
+    if self.config.multi_zone_behavior == 'best-match'
+      var depth_idx = self.tap_count - 1
+      var best = []
+      for zone : zones
+        if depth_idx < size(zone.find('taps', []))
+          var n = size(zone.find('channels', []))
+          if size(best) == 0 || n < size(best[0].find('channels', []))
+            best = [zone]
+          elif n == size(best[0].find('channels', []))
+            best.push(zone)
+          end
+        end
+      end
+      zones = best
+    end
+
+    # fire-all (default), best-match or single zone: fire the remaining zones
+    return self._fire_zones(zones)
   end
 
   def _fire_zones(zones)
@@ -471,23 +492,77 @@ class TXUltimate : Driver
     end
   end
 
-  def _do_hold(channel)
+  # A press was released on a channel. It is a hold if it lasted at least as long as the
+  # shortest hold configured on this channel, otherwise a tap.
+  def _do_release(channel, duration)
+    if duration != nil
+      var shortest_hold = nil
+      for zone : self.config.zones
+        if zone.find('hold_enabled', false) && helpers.contains(zone.find('channels', []), channel)
+          for hold : zone.find('holds', [])
+            var min_ms = hold.find('min_ms', self.HARDWARE_HOLD_MS)
+            if shortest_hold == nil || min_ms < shortest_hold
+              shortest_hold = min_ms
+            end
+          end
+        end
+      end
+      if shortest_hold != nil && duration >= shortest_hold
+        self._do_hold(channel, duration)
+        return
+      end
+    end
+    self._track_tap(channel)
+  end
+
+  # A hold on a channel, from a release or the hardware hold. Each hold-enabled zone on the
+  # channel fires its hold with the highest minimum that the duration reached.
+  def _do_hold(channel, duration)
     self._cancel_tap_sequence(false)
 
-    # Find hold-enabled zones that cover this channel
-    var hold_zones = []
+    var matches = []  # [zone, hold] pairs
     for zone : self.config.zones
       if zone.find('hold_enabled', false) && helpers.contains(zone.find('channels', []), channel)
-        hold_zones.push(zone)
+        var best = nil
+        for hold : zone.find('holds', [])
+          var min_ms = hold.find('min_ms', self.HARDWARE_HOLD_MS)
+          if min_ms <= duration && (best == nil || min_ms > best.find('min_ms', self.HARDWARE_HOLD_MS))
+            best = hold
+          end
+        end
+        if best != nil
+          matches.push([zone, best])
+        end
       end
     end
 
-    if size(hold_zones) == 0
+    if size(matches) == 0
       return
     end
 
+    # best-match: keep the holds with the highest minimum, then the zones with the fewest channels
+    if self.config.multi_zone_behavior == 'best-match'
+      var best = []
+      for match : matches
+        var min_ms = match[1].find('min_ms', self.HARDWARE_HOLD_MS)
+        var n = size(match[0].find('channels', []))
+        if size(best) > 0
+          var best_min = best[0][1].find('min_ms', self.HARDWARE_HOLD_MS)
+          var best_n = size(best[0][0].find('channels', []))
+          if min_ms < best_min || (min_ms == best_min && n > best_n)
+            continue  # worse than the current best
+          elif min_ms == best_min && n == best_n
+            best.push(match)  # identical match, fires together
+            continue
+          end
+        end
+        best = [match]  # first or better match
+      end
+      matches = best
+    end
+
     # Apply multi_zone_behavior
-    if size(hold_zones) > 1 && self.config.multi_zone_behavior == 'cancel'
+    if size(matches) > 1 && self.config.multi_zone_behavior == 'cancel'
       self._play_cancel_animation()
       return
     end
@@ -495,17 +570,26 @@ class TXUltimate : Driver
     self._do_buzzer()
     var setoption114 = tasmota.get_option(114)
 
-    for zone : hold_zones
-      var hold_config = zone.find('hold', {})
+    for match : matches
+      var hold = match[1]
       if !setoption114
         self._apply_relay_actions(
-          hold_config.find('on', []),
-          hold_config.find('off', []),
-          hold_config.find('toggle', [])
+          hold.find('on', []),
+          hold.find('off', []),
+          hold.find('toggle', [])
         )
       end
-      self._send_event(helpers.sanitize_topic(f"HOLD_{zone['name']}"))
+      self._send_event(self._hold_event_name(match[0], hold))
     end
+  end
+
+  # HOLD_{zone} for an unnamed hold, HOLD_{zone}_{name} for a named one
+  def _hold_event_name(zone, hold)
+    var name = hold.find('name', '')
+    if name == nil || name == ''
+      return helpers.sanitize_topic(f"HOLD_{zone['name']}")
+    end
+    return helpers.sanitize_topic(f"HOLD_{zone['name']}_{name}")
   end
 
   def _do_multi()
@@ -876,7 +960,9 @@ class TXUltimate : Driver
         end
       end
       if zone.find('hold_enabled', false)
-        event_names.push(f"HOLD_{zone_name}")
+        for hold : zone.find('holds', [])
+          event_names.push(self._hold_event_name(zone, hold))
+        end
       end
     end
 

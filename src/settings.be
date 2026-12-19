@@ -61,6 +61,30 @@ class Settings
       self.segments = config.find('segments', [])
       self.zones = config.find('zones', [])
 
+      # Convert the old single 'hold' block into the 'holds' list. A minimum of 5000 ms is
+      # only reached by the hardware hold, which is when the old single hold fired.
+      for zone : self.zones
+        if zone.find('holds') == nil
+          var hold = zone.find('hold')
+          if hold == nil
+            hold = {}
+          end
+          zone['holds'] = []
+          if zone.find('hold_enabled', false)
+            zone['holds'].push({
+              'name': '',
+              'min_ms': 5000,
+              'on': hold.find('on', []),
+              'off': hold.find('off', []),
+              'toggle': hold.find('toggle', [])
+            })
+          end
+        end
+        if zone.contains('hold')
+          zone.remove('hold')
+        end
+      end
+
       var multi = config.find('multi', {})
       self.multi_on_relays = multi.find('on_relays', [])
       self.multi_off_relays = multi.find('off_relays', [])

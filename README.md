@@ -159,7 +159,9 @@ The central hub. Implements the Tasmota `Driver` interface and orchestrates ever
 | `_fire_zones(zones)` | Execute relay actions + send MQTT event for matching zones |
 | `_cancel_tap_sequence(enter_cooldown)` | Reset tap state, optionally enter cooldown |
 | `_update_tap_leds()` | Update tap layer (replace or accumulate based on setting) |
-| `_do_hold(channel)` | Handle hold gesture via zones |
+| `_do_release(channel, duration)` | Press released: hold if it reached the channel's shortest hold, otherwise a tap |
+| `_do_hold(channel, duration)` | Fire the matching hold of each zone on the channel |
+| `_hold_event_name(zone, hold)` | `HOLD_{zone}` or `HOLD_{zone}_{name}` |
 | `_do_multi/swipe_up/swipe_down()` | Handle remaining gesture types |
 | `_set_leds_from_power()` | Sync power layer with relay states |
 | `_update_relay_linked_segments()` | Relay → segment state sync |
@@ -356,6 +358,7 @@ All settings live in `txultimate.json` on the device filesystem. The file is exc
 |---|---|
 | `fire-all` | Fire relay actions and MQTT events for all contending zones |
 | `cancel` | Play cancel animation, fire nothing |
+| `best-match` | Fire only the best match. Taps: of the zones with a tap at the current count, the zones with the fewest channels. Holds: the holds with the highest `min_ms` reached, then the zones with the fewest channels. Identical matches fire together. |
 
 ### Zone schema
 
@@ -374,18 +377,18 @@ All settings live in `txultimate.json` on the device filesystem. The file is exc
       "toggle": [2]
     }
   ],
-  "hold": {
-    "on": [],
-    "off": [],
-    "toggle": []
-  }
+  "holds": [
+    {"name": "", "min_ms": 800, "on": [], "off": [], "toggle": [1]},
+    {"name": "long", "min_ms": 3000, "on": [], "off": [1, 2, 3, 4], "toggle": []}
+  ]
 }
 ```
 
 - `channels` — hardware touch channels (1–10) that contribute to this zone
 - `taps` — sequential tap configs; index 0 = single tap, index 1 = double tap, etc.
 - Each tap has `leds` (LED feedback), `color`, and `on`/`off`/`toggle` relay lists
-- `hold` — relay actions for a long-press on any channel in this zone
+- `holds` — long-press configs for any channel in this zone, used when `hold_enabled` is true. Each hold has a `name` (may be empty), `min_ms` (100–5000) and `on`/`off`/`toggle` relay lists. A hold applies from its `min_ms` up to the next hold's `min_ms`.
+- An old single `hold` block is converted on load into one unnamed hold with `min_ms: 5000`, which only the hardware hold reaches, so it fires as before. The new format is written on the next save.
 
 ### Segment schema
 
@@ -456,7 +459,12 @@ On timeout:
 
 ### Hold gesture
 
-Hold bypasses the tap state machine entirely. `_do_hold(channel)` finds zones with `hold_enabled: true` where the channel is a member, applies `multi_zone_behavior`, and fires relay actions + MQTT events.
+A hold is triggered in one of two ways, and both are handled the same:
+
+- **Release:** the tap callback goes to `_do_release(channel, duration)`. It finds the smallest `min_ms` among the holds of hold-enabled zones containing the channel. If the press lasted at least that long, it calls `_do_hold(channel, duration)`; otherwise, or if the duration is unknown, it calls `_track_tap(channel)`. Zones without holds therefore keep treating every press under 5 s as a tap.
+- **Hardware hold:** the touch controller sends its own hold 5 s after landing, with no release. It calls `_do_hold(channel, HARDWARE_HOLD_MS)` (5000).
+
+`_do_hold(channel, duration)` cancels any open tap sequence. For each hold-enabled zone containing the channel, it picks the hold with the highest `min_ms` that is not above `duration`. It then applies `multi_zone_behavior` to the zones with a matching hold, and fires their relay actions and MQTT events. With `best-match`, only the matches with the highest `min_ms`, then the fewest zone channels, remain.
 
 ---
 
@@ -494,7 +502,7 @@ Each touch event is published as a separate MQTT event entity via HA MQTT discov
 - **State topic:** `txu/{device_topic}/event/{event_name}`
 - **Payload:** `{"event_type": "fired"}` (not retained)
 
-Event names are built from zone config: `TAP_{zone_name}_{depth}`, `HOLD_{zone_name}`, plus `MULTI`, `SWIPE_UP`, `SWIPE_DN`. Spaces in zone names become underscores.
+Event names are built from zone config: `TAP_{zone_name}_{depth}`, `HOLD_{zone_name}` for an unnamed hold or `HOLD_{zone_name}_{hold_name}` for a named one, plus `MULTI`, `SWIPE_UP`, `SWIPE_DN`. Spaces in names become underscores.
 
 ### Segment lights
 

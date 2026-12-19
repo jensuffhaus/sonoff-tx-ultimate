@@ -115,11 +115,7 @@
 					"toggle": [1]
 				}
 			],
-			"hold": {
-				"on": [],
-				"off": [],
-				"toggle": []
-			}
+			"holds": []
 		},
 		{
 			"name": "right",
@@ -142,11 +138,7 @@
 					"toggle": [2]
 				}
 			],
-			"hold": {
-				"on": [],
-				"off": [],
-				"toggle": []
-			}
+			"holds": []
 		}
 	]
 }

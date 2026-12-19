@@ -54,6 +54,7 @@ class GUIZones
     webserver.content_send("<select name='multi_zone_behavior'>")
     webserver.content_send("<option value='fire-all'" + (self.config.multi_zone_behavior == 'fire-all' ? " selected" : "") + ">Fire All Zones</option>")
     webserver.content_send("<option value='cancel'" + (self.config.multi_zone_behavior == 'cancel' ? " selected" : "") + ">Cancel (Ambiguous)</option>")
+    webserver.content_send("<option value='best-match'" + (self.config.multi_zone_behavior == 'best-match' ? " selected" : "") + ">Best Match(es)</option>")
     webserver.content_send("</select></p>")
 
     # Tap LED Feedback
@@ -96,10 +97,7 @@ class GUIZones
       var zone_taps = zone.find('taps', [])
       var tap_enabled = zone.find('tap_enabled', true)
       var hold_enabled = zone.find('hold_enabled', false)
-      var hold_config = zone.find('hold', {})
-      var hold_on = hold_config.find('on', [])
-      var hold_off = hold_config.find('off', [])
-      var hold_toggle = hold_config.find('toggle', [])
+      var zone_holds = zone.find('holds', [])
 
       webserver.content_send("<br>")
       webserver.content_send(f"<fieldset id='zone_{zi}'>")
@@ -174,30 +172,34 @@ class GUIZones
       # Hold section (show/hide based on hold_enabled)
       var hold_display = hold_enabled ? "" : " style='display:none;'"
       webserver.content_send(f"<div id='zone_{zi}_hold_section'{hold_display}>")
-      webserver.content_send("<fieldset><legend><b>&nbsp;Hold&nbsp;</b></legend>")
 
-      webserver.content_send("<p><b>On:</b><br>")
-      for r:1..relay_count
-        var chk = helpers.contains(hold_on, r) ? " checked" : ""
-        webserver.content_send(f"<label><input type='checkbox' name='zone_{zi}_hold_on' value='{r}'{chk}>{r}</label> ")
+      for hi:0..size(zone_holds)-1
+        var hold = zone_holds[hi]
+        var hold_name = hold.find('name', '')
+        var hold_min = hold.find('min_ms', 1000)
+
+        webserver.content_send(hi > 0 ? f"<br><fieldset id='zone_{zi}_hold_{hi}'>" : f"<fieldset id='zone_{zi}_hold_{hi}'>")
+        webserver.content_send(f"<legend><b>&nbsp;Hold {hi+1}&nbsp;</b></legend>")
+
+        webserver.content_send(f"<p><b>Name:</b><br><input type='text' name='zone_{zi}_hold_{hi}_name' value='{hold_name}' placeholder='optional, e.g. long'></p>")
+        webserver.content_send(f"<p><b>Minimum Duration:</b><br><input type='number' name='zone_{zi}_hold_{hi}_min_ms' value='{hold_min}' min='100' max='5000' style='width:120px;'> ms</p>")
+
+        for action : [['on', 'On'], ['off', 'Off'], ['toggle', 'Toggle']]
+          var selected = hold.find(action[0], [])
+          webserver.content_send(f"<p><b>{action[1]}:</b><br>")
+          for r:1..relay_count
+            var chk = helpers.contains(selected, r) ? " checked" : ""
+            webserver.content_send(f"<label><input type='checkbox' name='zone_{zi}_hold_{hi}_{action[0]}' value='{r}'{chk}>{r}</label> ")
+          end
+          webserver.content_send("</p>")
+        end
+
+        webserver.content_send(f"<p><button type='button' onclick='removeHold({zi},{hi});' class='bred'>Remove Hold</button></p>")
+        webserver.content_send("</fieldset>")
       end
-      webserver.content_send("</p>")
 
-      webserver.content_send("<p><b>Off:</b><br>")
-      for r:1..relay_count
-        var chk = helpers.contains(hold_off, r) ? " checked" : ""
-        webserver.content_send(f"<label><input type='checkbox' name='zone_{zi}_hold_off' value='{r}'{chk}>{r}</label> ")
-      end
-      webserver.content_send("</p>")
-
-      webserver.content_send("<p><b>Toggle:</b><br>")
-      for r:1..relay_count
-        var chk = helpers.contains(hold_toggle, r) ? " checked" : ""
-        webserver.content_send(f"<label><input type='checkbox' name='zone_{zi}_hold_toggle' value='{r}'{chk}>{r}</label> ")
-      end
-      webserver.content_send("</p>")
-
-      webserver.content_send("</fieldset>")
+      # Add Hold button — inside hold section, carries data-hold-zone for addHold() lookup
+      webserver.content_send(f"<p><button type='button' data-hold-zone='{zi}' onclick='addHold({zi});'>+ Add Hold</button></p>")
       webserver.content_send("</div>")  # end zone_{zi}_hold_section
 
       # Remove Zone button
@@ -223,6 +225,13 @@ class GUIZones
       webserver.content_send(f"tapCounts[{zi}]={size(zone.find('taps', []))};")
     end
 
+    # holdCounts: same as tapCounts, for addHold()
+    webserver.content_send("var holdCounts={};")
+    for zi:0..zone_count-1
+      var zone = self.config.zones[zi]
+      webserver.content_send(f"holdCounts[{zi}]={size(zone.find('holds', []))};")
+    end
+
     # toggleZoneModes: show/hide tap and hold sections based on mode checkboxes
     webserver.content_send("function toggleZoneModes(zi){")
     webserver.content_send("var tapChk=document.getElementById('zone_'+zi+'_tap_enabled');")
@@ -236,6 +245,19 @@ class GUIZones
     # removeTap: hide and disable all inputs so excluded from POST
     webserver.content_send("function removeTap(zi,ti){")
     webserver.content_send("var el=document.getElementById('zone_'+zi+'_tap_'+ti);")
+    webserver.content_send("if(el){el.style.display='none';")
+    webserver.content_send("var prev=el.previousElementSibling;")
+    webserver.content_send("if(prev&&prev.tagName==='BR')prev.style.display='none';")
+    webserver.content_send("var inputs=el.querySelectorAll('input,select');")
+    webserver.content_send("for(var i=0;i<inputs.length;i++){")
+    webserver.content_send("if(inputs[i].type==='checkbox'){inputs[i].checked=false;inputs[i].disabled=true;}")
+    webserver.content_send("else{inputs[i].disabled=true;}")
+    webserver.content_send("}}")
+    webserver.content_send("}")
+
+    # removeHold: same as removeTap, for a hold fieldset
+    webserver.content_send("function removeHold(zi,hi){")
+    webserver.content_send("var el=document.getElementById('zone_'+zi+'_hold_'+hi);")
     webserver.content_send("if(el){el.style.display='none';")
     webserver.content_send("var prev=el.previousElementSibling;")
     webserver.content_send("if(prev&&prev.tagName==='BR')prev.style.display='none';")
@@ -285,12 +307,37 @@ class GUIZones
     webserver.content_send("tapCounts[zi]=tc+1;")
     webserver.content_send("}")
 
+    # addHold: inject new hold fieldset into the zone's hold_section div, same as addTap
+    webserver.content_send("function addHold(zi){")
+    webserver.content_send("var hc=holdCounts[zi]||0;")
+    webserver.content_send("var zoneEl=document.getElementById('zone_'+zi);")
+    webserver.content_send("var addBtn=zoneEl.querySelector('button[data-hold-zone=\"'+zi+'\"]').parentElement;")
+    webserver.content_send("var fs=document.createElement('fieldset');")
+    webserver.content_send("fs.id='zone_'+zi+'_hold_'+hc;")
+    webserver.content_send("var p='zone_'+zi+'_hold_'+hc;")
+    webserver.content_send("var html='<legend><b>&nbsp;Hold '+(hc+1)+'&nbsp;</b></legend>';")
+    webserver.content_send("html+='<p><b>Name:</b><br><input type=\"text\" name=\"'+p+'_name\" placeholder=\"optional, e.g. long\"></p>';")
+    webserver.content_send("html+='<p><b>Minimum Duration:</b><br><input type=\"number\" name=\"'+p+'_min_ms\" value=\"1000\" min=\"100\" max=\"5000\" style=\"width:120px;\"> ms</p>';")
+    webserver.content_send("var acts=[['on','On'],['off','Off'],['toggle','Toggle']];")
+    webserver.content_send("for(var a=0;a<acts.length;a++){")
+    webserver.content_send("html+='<p><b>'+acts[a][1]+':</b><br>';")
+    webserver.content_send("for(var r=1;r<=relayCount;r++){html+='<label><input type=\"checkbox\" name=\"'+p+'_'+acts[a][0]+'\" value=\"'+r+'\">'+r+'</label> ';}")
+    webserver.content_send("html+='</p>';")
+    webserver.content_send("}")
+    webserver.content_send("html+='<p><button type=\"button\" onclick=\"removeHold('+zi+','+hc+');\" class=\"bred\">Remove Hold</button></p>';")
+    webserver.content_send("fs.innerHTML=html;")
+    webserver.content_send("if(hc>0){var br=document.createElement('br');addBtn.parentElement.insertBefore(br,addBtn);}")
+    webserver.content_send("addBtn.parentElement.insertBefore(fs,addBtn);")
+    webserver.content_send("holdCounts[zi]=hc+1;")
+    webserver.content_send("}")
+
     # addZone: inject new blank zone fieldset with both mode sections hidden
     webserver.content_send("function addZone(){")
     webserver.content_send("var form=document.querySelector('form[action=\"txuzones_save\"]');")
     webserver.content_send("var addZoneBtn=form.querySelector('button[onclick*=\"addZone\"]').parentElement;")
     webserver.content_send("var zi=zoneCount;")
     webserver.content_send("tapCounts[zi]=0;")
+    webserver.content_send("holdCounts[zi]=0;")
     webserver.content_send("var fs=document.createElement('fieldset');")
     webserver.content_send("fs.id='zone_'+zi;")
     webserver.content_send("var html='<legend><b>&nbsp;Zone '+(zi+1)+'&nbsp;</b></legend>';")
@@ -303,14 +350,8 @@ class GUIZones
     webserver.content_send("html+='<p><button type=\"button\" data-zone=\"'+zi+'\" onclick=\"addTap('+zi+');\">+ Add Tap</button></p>';")
     webserver.content_send("html+='</div>';")
     webserver.content_send("html+='<div id=\"zone_'+zi+'_hold_section\" style=\"display:none\">';")
-    webserver.content_send("html+='<fieldset><legend><b>&nbsp;Hold&nbsp;</b></legend>';")
-    webserver.content_send("html+='<p><b>On:</b><br>';")
-    webserver.content_send("for(var r=1;r<=relayCount;r++){html+='<label><input type=\"checkbox\" name=\"zone_'+zi+'_hold_on\" value=\"'+r+'\">'+r+'</label> ';}")
-    webserver.content_send("html+='</p><p><b>Off:</b><br>';")
-    webserver.content_send("for(var r=1;r<=relayCount;r++){html+='<label><input type=\"checkbox\" name=\"zone_'+zi+'_hold_off\" value=\"'+r+'\">'+r+'</label> ';}")
-    webserver.content_send("html+='</p><p><b>Toggle:</b><br>';")
-    webserver.content_send("for(var r=1;r<=relayCount;r++){html+='<label><input type=\"checkbox\" name=\"zone_'+zi+'_hold_toggle\" value=\"'+r+'\">'+r+'</label> ';}")
-    webserver.content_send("html+='</p></fieldset></div>';")
+    webserver.content_send("html+='<p><button type=\"button\" data-hold-zone=\"'+zi+'\" onclick=\"addHold('+zi+');\">+ Add Hold</button></p>';")
+    webserver.content_send("html+='</div>';")
     webserver.content_send("html+='<p><button type=\"button\" onclick=\"removeZone('+zi+');\" class=\"bred\">Remove Zone</button></p>';")
     webserver.content_send("fs.innerHTML=html;")
     webserver.content_send("var br=document.createElement('br');")
@@ -422,10 +463,49 @@ class GUIZones
             end
           end
 
-          # --- Hold config (only read values if hold is enabled) ---
-          var hold_on = hold_enabled ? helpers.get_checkbox_values(f"zone_{zi}_hold_on", arg_count) : []
-          var hold_off = hold_enabled ? helpers.get_checkbox_values(f"zone_{zi}_hold_off", arg_count) : []
-          var hold_toggle = hold_enabled ? helpers.get_checkbox_values(f"zone_{zi}_hold_toggle", arg_count) : []
+          # --- Hold configs (only read if hold is enabled) ---
+          var zone_holds = []
+          if hold_enabled
+            var max_hold_idx = -1
+            for i:0..arg_count-1
+              var arg_name = webserver.arg_name(i)
+              var prefix = f"zone_{zi}_hold_"
+              if string.find(arg_name, prefix) == 0
+                var rest = arg_name[size(prefix)..]
+                var us = string.find(rest, "_")
+                if us > 0
+                  var hi = int(rest[0..us-1])
+                  if hi > max_hold_idx
+                    max_hold_idx = hi
+                  end
+                end
+              end
+            end
+
+            if max_hold_idx >= 0
+              for hi:0..max_hold_idx
+                # min_ms field missing/disabled means hold was removed
+                var min_arg = webserver.arg(f"zone_{zi}_hold_{hi}_min_ms")
+                if min_arg == nil
+                  continue
+                end
+                var min_ms = (min_arg != "") ? int(min_arg) : 1000
+                if min_ms < 100
+                  min_ms = 100
+                elif min_ms > 5000
+                  min_ms = 5000
+                end
+                var hold_name = webserver.arg(f"zone_{zi}_hold_{hi}_name")
+                zone_holds.push({
+                  'name': (hold_name != nil) ? hold_name : '',
+                  'min_ms': min_ms,
+                  'on': helpers.get_checkbox_values(f"zone_{zi}_hold_{hi}_on", arg_count),
+                  'off': helpers.get_checkbox_values(f"zone_{zi}_hold_{hi}_off", arg_count),
+                  'toggle': helpers.get_checkbox_values(f"zone_{zi}_hold_{hi}_toggle", arg_count)
+                })
+              end
+            end
+          end
 
           new_zones.push({
             'name': zone_name,
@@ -433,7 +513,7 @@ class GUIZones
             'tap_enabled': tap_enabled,
             'hold_enabled': hold_enabled,
             'taps': zone_taps,
-            'hold': {'on': hold_on, 'off': hold_off, 'toggle': hold_toggle}
+            'holds': zone_holds
           })
         end
       end

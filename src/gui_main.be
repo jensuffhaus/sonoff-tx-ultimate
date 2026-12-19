@@ -460,7 +460,7 @@ class GUIMain
       var gesture = webserver.arg("txu_gesture")
 
       if gesture == "hold"
-        self.txu._do_hold(1)
+        self.txu._do_hold(1, self.txu.HARDWARE_HOLD_MS)
       elif gesture == "multi"
         self.txu._do_multi()
       elif gesture == "swipe_up"
