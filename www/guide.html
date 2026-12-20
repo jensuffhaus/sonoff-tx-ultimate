@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>User Guide – TX Ultimate Custom Firmware</title>
-  <meta name="description" content="How to use every page of the TX Ultimate app: dashboard, basic settings, touch zones, gestures, animations and LED segments.">
+  <meta name="description" content="How to use every page of the TX Ultimate app: dashboard, basic settings, touch zones, multi-touch, swipes, animations and LED segments.">
   <link rel="stylesheet" href="style.css">
 </head>
 <body>
@@ -33,7 +33,9 @@
         <li><a href="#dashboard">Dashboard</a></li>
         <li><a href="#basic-settings">Basic Settings</a></li>
         <li><a href="#zones">Touch Zones</a></li>
-        <li><a href="#gestures">Gestures</a></li>
+        <li><a href="#holds">Holds</a></li>
+        <li><a href="#multi">Multi-Touch</a></li>
+        <li><a href="#swipes">Swipes</a></li>
         <li><a href="#animations">Animations</a></li>
         <li><a href="#segments">LED Segments</a></li>
         <li><a href="#examples">Examples</a></li>
@@ -44,7 +46,7 @@
     <p>A few words come up on every page. Once you know them, the rest is easy.</p>
     <dl>
       <dt>Touch channels (1 to 10)</dt>
-      <dd>The touch surface is divided into 10 small areas called channels. The switch reports which channel you touched. The starting configuration uses channels 1 to 5 for one half of the surface and 6 to 10 for the other.</dd>
+      <dd>The touch surface is divided into 10 small areas called channels, numbered 1 at one edge to 10 at the other. A swipe from channel 1 towards channel 10 counts as a swipe down. The switch reports which channel you touched. The starting configuration uses channels 1 to 5 for one half of the surface and 6 to 10 for the other.</dd>
       <dt>LEDs (1 to 28, or 1 to 32)</dt>
       <dd>The light ring around the switch is made of single LEDs, each with a number. The EU model has 28, the US model has 32. Whenever a page asks for "LEDs", you type their numbers separated by commas, for example <code>1,24</code>.</dd>
       <dt>Relays (1 to 4) and the light (5)</dt>
@@ -54,7 +56,7 @@
       <dt>Colours</dt>
       <dd>Colours are written as <code>#rrggbb</code> (red, green, blue), and you can also pick them with the colour box next to the field. The LEDs are very bright, so the starting configuration uses very dark colours such as <code>#080000</code> (a soft red). Start low and increase if needed.</dd>
       <dt>Zone</dt>
-      <dd>A group of channels that acts like one button, for example "left half" or "top". You decide what a single tap, double tap or hold on a zone does.</dd>
+      <dd>A group of channels that acts like one button, for example "top half" or "whole panel". You decide what a single tap, double tap or hold on a zone does.</dd>
       <dt>Segment</dt>
       <dd>A named group of LEDs that works like a lamp of its own, for example a night light. You can switch it on and off and give it a colour or an animation.</dd>
       <dt>Animation preset</dt>
@@ -66,10 +68,11 @@
 
     <h2 id="saving">Saving and when changes apply</h2>
     <ul>
-      <li>Every settings page has a green <strong>Save</strong> button at the bottom. Changes are lost if you leave the page without saving.</li>
+      <li>Every settings page has a green <strong>Save</strong> button. Changes are lost if you leave the page without saving. After saving, the page shows <strong>Saved successfully!</strong></li>
       <li>Settings are stored in <code>txultimate.json</code> on the switch and survive restarts and app updates.</li>
-      <li>Most changes work straight away. Two kinds need a restart of the switch: <strong>new LEDs</strong> in touch zones or relay indicators, and <strong>new or renamed zones</strong> that should appear in Home Assistant.</li>
-      <li>Use the buttons at the bottom of each page (<strong>TX Ultimate</strong>, <strong>Basic Settings</strong>, <strong>Gestures</strong>, and so on) to move between pages. <strong>Main Menu</strong> takes you back to Tasmota.</li>
+      <li>Most changes work straight away. Saving <strong>Touch Zones</strong> or <strong>Multi-Touch</strong> also updates Home Assistant within a few seconds: new events appear and removed ones disappear. Saving <strong>LED Segments</strong> restarts the app, which turns the segments off.</li>
+      <li>One kind of change needs a restart of the switch: <strong>new LED numbers</strong> in tap feedback or relay status LEDs. Type <code>BrRestart</code> in the Tasmota console, or restart the switch.</li>
+      <li>Use the buttons at the bottom of each page (<strong>TX Ultimate</strong>, <strong>Basic Settings</strong>, <strong>Touch Zones</strong>, and so on) to move between pages. <strong>Main Menu</strong> takes you back to Tasmota.</li>
     </ul>
 
     <h2 id="dashboard">Dashboard</h2>
@@ -87,9 +90,13 @@
         <p>Slider changes apply immediately, but they are not saved. After a restart the segment returns to the colour set on the LED Segments page.</p>
         <p>Animated segments have no sliders and show "(Animated)". Segments linked to a relay show "(Linked Relays: …)".</p>
         <h3>Tap Simulation</h3>
-        <p>For every zone you get buttons like <strong>Single</strong>, <strong>Double</strong> and <strong>&gt; Max</strong>. They act exactly as if you had tapped the switch that many times. <strong>&gt; Max</strong> taps once more than the zone is set up for, so you can see what happens when someone taps too often.</p>
+        <p>For every zone, and for multi-touch, you get buttons like <strong>Single</strong>, <strong>Double</strong> and <strong>&gt; Max</strong>. They act exactly as if you had tapped the switch that many times. <strong>&gt; Max</strong> taps once more than the zone is set up for, so you can see what happens when someone taps too often.</p>
         <h3>Gesture Simulation</h3>
-        <p><strong>Hold</strong>, <strong>Swipe Up</strong>, <strong>Multi</strong> and <strong>Swipe Down</strong> test your gestures the same way.</p>
+        <ul>
+          <li><strong>Hold</strong>: a 5 second hold on channel 1.</li>
+          <li><strong>Multi</strong>: a single multi-touch.</li>
+          <li><strong>Swipe Up</strong> and <strong>Swipe Down</strong>: a swipe across the whole panel.</li>
+        </ul>
       </div>
       <figure class="shot">
         <div class="frame"><img src="img/ui-main.png" alt="TX Ultimate dashboard"></div>
@@ -116,6 +123,37 @@
           <tr><td>Any On &rarr; All Off</td><td>If any relay is on, all go off. Only when all are off do they all go on.</td></tr>
           <tr><td>Independent Toggle</td><td>Each relay simply flips on its own.</td></tr>
         </table>
+
+        <h3 id="tap-settings">Tap settings</h3>
+        <p>These settings apply to touch zones and multi-touch.</p>
+        <dl>
+          <dt>Tap Window</dt>
+          <dd>How long the switch waits after you lift your finger to see if another tap follows, in milliseconds (100 to 2000). The time your finger rests on the panel does not count, so a slow or firm tap still belongs to the same sequence. Make it longer if your double taps are counted as two single taps. Make it shorter if the switch feels slow to react.</dd>
+          <dt>Max Tap Behavior</dt>
+          <dd>What happens when someone taps more often than a zone is set up for. See the table below.</dd>
+          <dt>Multi-Zone Behavior</dt>
+          <dd>What happens when your touch fits more than one zone (zones can share channels). See the table below.</dd>
+          <dt>Tap LED Feedback</dt>
+          <dd><strong>Replace</strong> lights only the LEDs of the current tap. <strong>Accumulate (build up)</strong> adds each tap's LEDs to the previous ones, so you can see how many times you have tapped.</dd>
+          <dt>Cancel Animation</dt>
+          <dd>The animation that plays when a tap sequence is cancelled. A short red strobe works well. It is only shown for the Cancel modes.</dd>
+        </dl>
+
+        <table>
+          <tr><th>Max Tap Behavior</th><th>What happens</th></tr>
+          <tr><td>Fire + Restart</td><td>The action runs as soon as the last configured tap is reached. The next tap starts fresh. Fastest response.</td></tr>
+          <tr><td>Fire + Cooldown</td><td>Same as above, but further taps are ignored until you stop tapping for one full tap window.</td></tr>
+          <tr><td>Cancel + Restart</td><td>The switch waits for the tap window to end before acting. If you tap too often, nothing happens, the cancel animation plays and you can try again straight away.</td></tr>
+          <tr><td>Cancel + Cooldown</td><td>Like Cancel + Restart, but after cancelling, taps are ignored until you stop tapping for one full tap window.</td></tr>
+        </table>
+
+        <table>
+          <tr><th>Multi-Zone Behavior</th><th>What happens</th></tr>
+          <tr><td>Fire All Zones</td><td>Every matching zone runs.</td></tr>
+          <tr><td>Cancel (Ambiguous)</td><td>The cancel animation plays and nothing runs.</td></tr>
+          <tr><td>Best Match(es)</td><td>Only the best matching zone runs. For taps, the smallest zone (fewest channels) that has a tap at this count. For holds, the hold with the highest minimum duration your press reached. Zones that match equally well run together.</td></tr>
+        </table>
+
         <h3>Relay 1 to 4 (status LEDs)</h3>
         <p>Each relay can light up some LEDs to show its state, usually the LEDs next to that switch.</p>
         <ul>
@@ -127,42 +165,20 @@
       </div>
       <figure class="shot">
         <div class="frame"><img src="img/ui-basic.png" alt="Basic Settings page"></div>
-        <figcaption>Basic Settings.</figcaption>
+        <figcaption>Basic Settings, including the tap settings.</figcaption>
       </figure>
     </div>
 
     <h2 id="zones">Touch Zones</h2>
     <div class="with-shot">
       <div>
-        <p>Touch zones decide what tapping and holding does. Think of each zone as a virtual button made of one or more touch channels.</p>
-
-        <h3>General settings</h3>
-        <dl>
-          <dt>Tap Window</dt>
-          <dd>How long the switch waits after your last tap to see if another tap follows, in milliseconds (100 to 2000). The default is 700, a little under a second. Make it longer if your double taps are counted as two single taps. Make it shorter if the switch feels slow to react.</dd>
-          <dt>Max Tap Behavior</dt>
-          <dd>What happens when someone taps more often than a zone is set up for. See the table below.</dd>
-          <dt>Multi-Zone Behavior</dt>
-          <dd>What happens when your taps fit more than one zone (zones can share channels). <strong>Fire All Zones</strong> runs every matching zone. <strong>Cancel (Ambiguous)</strong> plays the cancel animation and does nothing.</dd>
-          <dt>Tap LED Feedback</dt>
-          <dd><strong>Replace</strong> lights only the LEDs of the current tap. <strong>Accumulate (build up)</strong> adds each tap's LEDs to the previous ones, so you can see how many times you have tapped.</dd>
-          <dt>Cancel Animation</dt>
-          <dd>The animation that plays when a tap sequence is cancelled. A short red strobe works well.</dd>
-        </dl>
-
-        <table>
-          <tr><th>Max Tap Behavior</th><th>What happens</th></tr>
-          <tr><td>Fire + Restart</td><td>The action runs as soon as the last configured tap is reached. The next tap starts fresh. Fastest response.</td></tr>
-          <tr><td>Fire + Cooldown</td><td>Same as above, but further taps are ignored until you stop tapping for one full tap window.</td></tr>
-          <tr><td>Cancel + Restart</td><td>The switch waits for the tap window to end before acting. If you tap too often, nothing happens, the cancel animation plays and you can try again straight away.</td></tr>
-          <tr><td>Cancel + Cooldown</td><td>Like Cancel + Restart, but after cancelling, taps are ignored until you stop tapping for one full tap window.</td></tr>
-        </table>
+        <p>Touch zones decide what tapping and holding does. Think of each zone as a virtual button made of one or more touch channels. How long the switch waits between taps, and what happens when zones overlap, is set under <a href="#tap-settings">Tap settings</a> on the Basic Settings page.</p>
 
         <h3>Setting up a zone</h3>
         <p>Click <strong>+ Add Zone</strong> and fill in:</p>
         <dl>
           <dt>Name</dt>
-          <dd>A short name like <code>left</code>, <code>top</code> or <code>full</code>. Home Assistant uses it in event names.</dd>
+          <dd>A short name like <code>top</code>, <code>bottom</code> or <code>full</code>. Home Assistant uses it in event names.</dd>
           <dt>Channels</dt>
           <dd>The touch channels that belong to this zone, separated by commas, for example <code>1,2,3,4,5</code>. Use <code>1,2,3,4,5,6,7,8,9,10</code> for the whole surface.</dd>
           <dt>Mode</dt>
@@ -177,12 +193,9 @@
         </ul>
         <p>A zone with <strong>Tap</strong> ticked must have at least one tap, otherwise it never does anything.</p>
 
-        <h3>Hold</h3>
-        <p>When <strong>Hold</strong> is ticked, extra <strong>On / Off / Toggle</strong> boxes appear. They run when you press and hold anywhere in the zone.</p>
-
         <h3>How the switch picks a zone</h3>
         <p>While you tap, the switch keeps every zone that contains all the channels you have tapped so far. When the tap window ends, the remaining zone runs. If you tap a channel that is not in a zone, that zone drops out.</p>
-        <p>This lets you combine zones. For example, "left" (1 to 5), "right" (6 to 10) and "full" (1 to 10). A tap on the left half matches both "left" and "full", so with <strong>Fire All Zones</strong> both run. If you want only one to run, give them different tap counts: single taps on "left" and "right", double tap on "full".</p>
+        <p>This lets you combine zones. For example "top" (1 to 5), "bottom" (6 to 10) and "full" (1 to 10). A tap on the top half matches both "top" and "full". With <strong>Fire All Zones</strong> both run; with <strong>Best Match(es)</strong> only "top" runs, because it is the smaller zone.</p>
         <p>A zone with only <strong>Hold</strong> ticked never takes part in tap counting.</p>
       </div>
       <figure class="shot">
@@ -191,24 +204,57 @@
       </figure>
     </div>
 
-    <h2 id="gestures">Gestures</h2>
+    <h2 id="holds">Holds</h2>
+    <p>When <strong>Hold</strong> is ticked on a zone, click <strong>+ Add Hold</strong> once for each press length you want to react to. A zone can have several holds, for example a short hold and a long hold. Each hold has:</p>
+    <dl>
+      <dt>Name</dt>
+      <dd>Optional. An unnamed hold sends the Home Assistant event <code>HOLD_top</code>, a hold named <code>long</code> sends <code>HOLD_top_long</code>. Give each hold in a zone a different name.</dd>
+      <dt>Minimum Duration</dt>
+      <dd>How long, in milliseconds, your finger must stay on the panel (100 to 5000). 1000 is one second.</dd>
+      <dt>On / Off / Toggle</dt>
+      <dd>The relays to switch when this hold fires.</dd>
+    </dl>
+    <h3>How a press is decided</h3>
+    <ul>
+      <li>A press shorter than the shortest hold on that channel is a <strong>tap</strong>. Channels without holds treat every press under 5 seconds as a tap.</li>
+      <li>A longer press is a <strong>hold</strong>. It fires when you lift your finger, using the hold with the highest minimum your press reached.</li>
+      <li>After <strong>5 seconds</strong> the panel itself reports a hold while your finger is still down. This fires the hold with the highest minimum straight away. Holds of 5 seconds or longer cannot be told apart.</li>
+    </ul>
+    <p><strong>Example:</strong> a hold with minimum 800 ms and a hold named <code>long</code> with minimum 3000 ms. A 1.5 second press fires the first hold, a 3.5 second press fires <code>long</code>, and so does a press of 5 seconds or more.</p>
+    <div class="note">
+      <p>Holds on a channel apply to every zone on that channel. If one zone has a hold at 800 ms, an 800 ms press on that channel is a hold, also for an overlapping zone that only has taps.</p>
+    </div>
+
+    <h2 id="multi">Multi-Touch</h2>
     <div class="with-shot">
       <div>
-        <p>Gestures work on the whole touch surface, no matter where you touch.</p>
-        <dl>
-          <dt>Multi-Touch</dt>
-          <dd>Touching the surface with two or more fingers at the same time.</dd>
-          <dt>Swipe Up</dt>
-          <dd>Sliding one finger upwards across the surface.</dd>
-          <dt>Swipe Down</dt>
-          <dd>Sliding one finger downwards across the surface.</dd>
-        </dl>
-        <p>For each gesture, tick the relays to switch <strong>On</strong>, <strong>Off</strong> or <strong>Toggle</strong>. A common setup is "swipe up turns all lights on, swipe down turns them all off".</p>
-        <p>Leave all boxes empty if you only want to use a gesture in Home Assistant.</p>
+        <p>A multi-touch is two or more fingers touching the panel at the same time, anywhere on the panel. Multi-touch has its own page and works like a tap zone.</p>
+        <p>Click <strong>+ Add Tap</strong> once for each count you want. <strong>Tap 1</strong> is a single multi-touch, <strong>Tap 2</strong> a double multi-touch, and so on. Each tap has <strong>LEDs</strong> and <strong>Color</strong> for feedback, and <strong>On / Off / Toggle</strong> relay actions.</p>
+        <ul>
+          <li>Multi-touch uses the <a href="#tap-settings">tap settings</a> from Basic Settings.</li>
+          <li>With only Tap 1 and a Fire mode, a multi-touch fires straight away. Otherwise it waits one tap window for a possible second multi-touch.</li>
+          <li>Mixing normal taps and multi-touches in one sequence cancels it.</li>
+          <li>The Home Assistant events are <code>MULTI_1</code>, <code>MULTI_2</code> and so on.</li>
+        </ul>
       </div>
       <figure class="shot">
-        <div class="frame"><img src="img/ui-gestures.png" alt="Gestures page"></div>
-        <figcaption>Gestures.</figcaption>
+        <div class="frame"><img src="img/ui-multi.png" alt="Multi-Touch page"></div>
+        <figcaption>Multi-Touch with one tap.</figcaption>
+      </figure>
+    </div>
+
+    <h2 id="swipes">Swipes</h2>
+    <div class="with-shot">
+      <div>
+        <p>A swipe is one finger sliding up or down across the panel. Swipes work on the whole panel, wherever the finger starts.</p>
+        <p>For <strong>Swipe Up</strong> and <strong>Swipe Down</strong>, tick the relays to switch <strong>On</strong>, <strong>Off</strong> or <strong>Toggle</strong>. A common setup is "swipe up turns all lights on, swipe down turns them all off". Leave all boxes empty if you only want to use the swipe in Home Assistant.</p>
+        <p>Home Assistant also learns where each swipe started and stopped, how long it was and how fast. See <a href="home-assistant.html#swipe-details">Swipe details</a>.</p>
+        <h3>Home Assistant Dimmer</h3>
+        <p>The <strong>Home Assistant Dimmer</strong> box sets up swipe dimming for any light in Home Assistant, without writing an automation. Swipe up makes the light brighter, swipe down makes it darker, and longer or faster swipes change it more. <a href="home-assistant.html#dimmer">How to set it up</a>.</p>
+      </div>
+      <figure class="shot">
+        <div class="frame"><img src="img/ui-swipes.png" alt="Swipes page"></div>
+        <figcaption>Swipes, with the Home Assistant Dimmer box.</figcaption>
       </figure>
     </div>
 
@@ -269,6 +315,7 @@
         <p>If two segments use the same LEDs, the one higher up the list wins. A segment that covers the whole ring, like a night light, should be the last one in the list. New segments are always added at the end. To move a segment down, remove it, add it again and save.</p>
         <h3>Good to know</h3>
         <ul>
+          <li>Saving this page restarts the app, so all segments switch off.</li>
           <li>After a restart all segments are off, except segments linked to a relay, which follow that relay.</li>
           <li>Animated segments stop after about 16 minutes, while still showing ON. Switch them off and on again to restart the animation.</li>
         </ul>
@@ -282,20 +329,35 @@
     <h2 id="examples">Examples</h2>
 
     <h3>Two lamps on a one-panel switch</h3>
-    <p>Goal: tapping the left half switches lamp 1, tapping the right half switches lamp 2.</p>
+    <p>Goal: tapping the top half switches lamp 1, tapping the bottom half switches lamp 2.</p>
     <ol>
-      <li>On <strong>Touch Zones</strong>, create a zone <code>left</code> with channels <code>1,2,3,4,5</code>, tick <strong>Tap</strong>, add one tap, tick <strong>Toggle 1</strong>.</li>
-      <li>Create a zone <code>right</code> with channels <code>6,7,8,9,10</code>, tick <strong>Tap</strong>, add one tap, tick <strong>Toggle 2</strong>.</li>
-      <li>Set <strong>Max Tap Behavior</strong> to <strong>Fire + Restart</strong> for the quickest response. Save.</li>
+      <li>On <strong>Touch Zones</strong>, create a zone <code>top</code> with channels <code>1,2,3,4,5</code>, tick <strong>Tap</strong>, add one tap, tick <strong>Toggle 1</strong>.</li>
+      <li>Create a zone <code>bottom</code> with channels <code>6,7,8,9,10</code>, tick <strong>Tap</strong>, add one tap, tick <strong>Toggle 2</strong>. Save.</li>
+      <li>On <strong>Basic Settings</strong>, set <strong>Max Tap Behavior</strong> to <strong>Fire + Restart</strong> for the quickest response. Save.</li>
     </ol>
 
     <h3>Double tap anywhere for "all off"</h3>
     <ol>
       <li>Create a zone <code>full</code> with channels <code>1,2,3,4,5,6,7,8,9,10</code> and tick <strong>Tap</strong>.</li>
-      <li>Add <strong>Tap 1</strong> with no relays ticked, then add <strong>Tap 2</strong> and tick <strong>Off</strong> for relays 1 to 4.</li>
-      <li>Leave <strong>Multi-Zone Behavior</strong> on <strong>Fire All Zones</strong>. A single tap still runs your left and right zones. A double tap anywhere turns everything off.</li>
+      <li>Add <strong>Tap 1</strong> with no relays ticked, then add <strong>Tap 2</strong> and tick <strong>Off</strong> for relays 1 to 4. Save.</li>
+      <li>On <strong>Basic Settings</strong>, set <strong>Multi-Zone Behavior</strong> to <strong>Best Match(es)</strong>. A single tap now only runs "top" or "bottom", and a double tap anywhere turns everything off.</li>
     </ol>
-    <p>Because "left" and "right" have no second tap, a double tap only runs "full". One thing changes: single taps now wait for the tap window to end before switching, because the switch has to check whether a second tap follows.</p>
+    <p>Because "top" and "bottom" have no second tap, a double tap only runs "full". One thing changes: single taps now wait for the tap window to end before switching, because the switch has to check whether a second tap follows.</p>
+
+    <h3>Short and long hold</h3>
+    <ol>
+      <li>On the zone <code>full</code>, tick <strong>Hold</strong>.</li>
+      <li>Add a hold with <strong>Minimum Duration</strong> <code>1000</code> and tick <strong>Toggle 5</strong>, to switch the LED ring.</li>
+      <li>Add a second hold named <code>long</code> with <strong>Minimum Duration</strong> <code>3000</code> and tick <strong>Off</strong> for relays 1 to 4. Save.</li>
+    </ol>
+    <p>A 1 to 3 second press now toggles the LED ring, a longer press turns all lamps off.</p>
+
+    <h3>Double multi-touch</h3>
+    <ol>
+      <li>On <strong>Multi-Touch</strong>, keep Tap 1 for a single multi-touch.</li>
+      <li>Add <strong>Tap 2</strong> and tick <strong>Off</strong> for relays 1 to 4. Save.</li>
+    </ol>
+    <p>Touching the panel twice quickly with two fingers now turns all lamps off.</p>
 
     <h3>A dim night light</h3>
     <ol>

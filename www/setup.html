@@ -36,6 +36,7 @@
         <li><a href="#variant">Step 5: Choose your hardware variant</a></li>
         <li><a href="#test">Step 6: Test it</a></li>
         <li><a href="#update">Updating to a new version</a></li>
+        <li><a href="#v2">Updating from version 1 to version 2</a></li>
       </ul>
     </div>
 
@@ -70,7 +71,7 @@
       <li><strong>Go to the download page</strong>
         Open the <a href="https://github.com/jensuffhaus/sonoff-tx-ultimate/releases/latest">latest release on GitHub</a>.</li>
       <li><strong>Download the zip file</strong>
-        Under <strong>Assets</strong>, click the file named <code>txultimate-v….zip</code> (for example <code>txultimate-v1.0.0.zip</code>).</li>
+        Under <strong>Assets</strong>, click the file named <code>txultimate-v….zip</code> (for example <code>txultimate-v2.0.0.zip</code>).</li>
       <li><strong>Unzip it</strong>
         On Windows, right-click the file and choose <strong>Extract All</strong>. On a Mac, double-click it. You now have two files:
         <ul>
@@ -148,6 +149,25 @@
     <div class="note">
       <p><strong>Tip:</strong> Before making big changes, download a backup of your settings. In <strong>Manage File System</strong>, click the download icon next to <code>txultimate.json</code>.</p>
     </div>
+
+    <h2 id="v2">Updating from version 1 to version 2</h2>
+    <p>Version 2 adds holds of different lengths, multi-touch sequences, swipe dimming and more. It also changes a few things you need to know about:</p>
+    <ul>
+      <li><strong>Your settings are converted automatically.</strong> Your existing hold becomes a hold that fires after 5 seconds, as before, and your multi-touch action becomes Tap 1 on the new Multi-Touch page.</li>
+      <li><strong>Two Home Assistant events are renamed:</strong> <code>MULTI</code> is now <code>MULTI_1</code>, and <code>SWIPE_DN</code> is now <code>SWIPE_DOWN</code>. Automations that use them need to be changed. The old entities are removed automatically.</li>
+      <li><strong>Some settings moved:</strong> Tap Window, Max Tap Behavior, Multi-Zone Behavior, Tap LED Feedback and Cancel Animation are now on the Basic Settings page. The Gestures page is now called Swipes, and multi-touch has its own page.</li>
+    </ul>
+    <ol class="steps">
+      <li><strong>Back up your settings</strong>
+        In <strong>Manage File System</strong>, download <code>txultimate.json</code>. Settings saved by version 2 cannot be read correctly by version 1, so keep this copy in case you want to go back.</li>
+      <li><strong>Upload the new app and restart</strong>
+        Follow <a href="#update">Updating to a new version</a> above. Upload only <code>txultimate.tapp</code>.</li>
+      <li><strong>Save once in the new format</strong>
+        Open <strong>Touch Zones</strong> and <strong>Multi-Touch</strong> and click <strong>Save</strong> on each.</li>
+      <li><strong>Update Home Assistant</strong>
+        Change automations that use <code>MULTI</code> to <code>MULTI_1</code>, and <code>SWIPE_DN</code> to <code>SWIPE_DOWN</code>.</li>
+    </ol>
+    <p>The full list of changes is in the <a href="https://github.com/jensuffhaus/sonoff-tx-ultimate/blob/main/CHANGELOG.md">changelog</a>.</p>
   </main>
 
   <a class="to-contents" href="#contents">&uarr; Contents</a>

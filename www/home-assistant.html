@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Home Assistant – TX Ultimate Custom Firmware</title>
-  <meta name="description" content="Use TX Ultimate taps, holds, swipes and LED segments in Home Assistant.">
+  <meta name="description" content="Use TX Ultimate taps, holds, multi-touches, swipes and LED segments in Home Assistant, including swipe dimming.">
   <link rel="stylesheet" href="style.css">
 </head>
 <body>
@@ -23,7 +23,19 @@
 
   <main class="wrap">
     <h1>Home Assistant</h1>
-    <p class="lead">The switch announces itself to Home Assistant. Every tap, hold and swipe becomes an event you can use in automations, and every LED segment becomes a light.</p>
+    <p class="lead">The switch announces itself to Home Assistant. Every tap, hold, multi-touch and swipe becomes an event you can use in automations, and every LED segment becomes a light.</p>
+
+    <div class="toc" id="contents">
+      <strong>On this page</strong>
+      <ul>
+        <li><a href="#connect">Connect the switch</a></li>
+        <li><a href="#events">Touch events</a></li>
+        <li><a href="#swipe-details">Swipe details</a></li>
+        <li><a href="#dimmer">Swipe dimmer</a></li>
+        <li><a href="#lights">LED segments as lights</a></li>
+        <li><a href="#cleanup">Keeping entities up to date</a></li>
+      </ul>
+    </div>
 
     <h2 id="connect">Connect the switch</h2>
     <p>The switch talks to Home Assistant through <strong>MQTT</strong>, a messaging service that many smart home devices use.</p>
@@ -38,19 +50,21 @@
     <p>That is all. You don't need to add anything to Home Assistant by hand. The new entities appear under <strong>Settings</strong> &rarr; <strong>Devices &amp; services</strong> &rarr; <strong>MQTT</strong>.</p>
 
     <h2 id="events">Touch events</h2>
-    <p>Each touch action you have set up gets its own event entity. The names follow the zone names you chose:</p>
+    <p>Each touch action you have set up gets its own event entity. The names follow the zone and hold names you chose:</p>
     <table>
       <tr><th>What you do</th><th>Event entity in Home Assistant</th></tr>
-      <tr><td>Single tap on zone "left"</td><td><code>event.[device]_tap_left_1</code></td></tr>
-      <tr><td>Double tap on zone "left"</td><td><code>event.[device]_tap_left_2</code></td></tr>
-      <tr><td>Hold on zone "left"</td><td><code>event.[device]_hold_left</code></td></tr>
-      <tr><td>Two-finger touch</td><td><code>event.[device]_multi</code></td></tr>
+      <tr><td>Single tap on zone "top"</td><td><code>event.[device]_tap_top_1</code></td></tr>
+      <tr><td>Double tap on zone "top"</td><td><code>event.[device]_tap_top_2</code></td></tr>
+      <tr><td>Unnamed hold on zone "top"</td><td><code>event.[device]_hold_top</code></td></tr>
+      <tr><td>Hold named "long" on zone "top"</td><td><code>event.[device]_hold_top_long</code></td></tr>
+      <tr><td>Single multi-touch</td><td><code>event.[device]_multi_1</code></td></tr>
+      <tr><td>Double multi-touch</td><td><code>event.[device]_multi_2</code></td></tr>
       <tr><td>Swipe up</td><td><code>event.[device]_swipe_up</code></td></tr>
-      <tr><td>Swipe down</td><td><code>event.[device]_swipe_dn</code></td></tr>
+      <tr><td>Swipe down</td><td><code>event.[device]_swipe_down</code></td></tr>
     </table>
-    <p><code>[device]</code> is the name of your switch in Home Assistant. Spaces in zone names become underscores.</p>
+    <p><code>[device]</code> is the name of your switch in Home Assistant. Spaces in names become underscores.</p>
     <div class="note">
-      <p>Tap and hold events only appear for zones you have set up. A zone with three taps creates three tap events, and a hold event only exists if <strong>Hold</strong> is ticked. The multi-touch and swipe events always exist. Changes appear in Home Assistant after the switch restarts.</p>
+      <p>Events only exist for what you have set up. A zone with three taps creates three tap events, each hold creates one hold event, and each multi-touch tap creates one multi-touch event. The two swipe events always exist. Changes appear in Home Assistant a few seconds after you save Touch Zones or Multi-Touch.</p>
     </div>
 
     <h3>Use an event in an automation</h3>
@@ -58,19 +72,78 @@
       <li><strong>Create an automation</strong>
         In Home Assistant, go to <strong>Settings</strong> &rarr; <strong>Automations &amp; scenes</strong> and click <strong>Create automation</strong>.</li>
       <li><strong>Choose the trigger</strong>
-        Click <strong>Add trigger</strong>, choose <strong>Entity</strong> &rarr; <strong>State</strong>, and pick the event, for example <em>tap left 2</em>. Leave "From" and "To" empty, so it triggers every time the event fires.</li>
+        Click <strong>Add trigger</strong>, choose <strong>Entity</strong> &rarr; <strong>State</strong>, and pick the event, for example <em>tap top 2</em>. Leave "From" and "To" empty, so it triggers every time the event fires.</li>
       <li><strong>Add the action</strong>
         Choose what should happen, for example turning on a scene or closing the blinds, and save.</li>
     </ol>
     <p>The switch can do both at the same time: switch its own relays and send the event. If you leave the relay boxes empty for an action, it only sends the event.</p>
 
     <h3>Let Home Assistant handle everything</h3>
-    <p>If you want Home Assistant to decide what every touch does, turn on Tasmota's <strong>SetOption114</strong>. Then taps and holds no longer switch the relays and only send events. To turn it on, open <strong>Tools</strong> &rarr; <strong>Console</strong> on the switch and type:</p>
+    <p>If you want Home Assistant to decide what every touch does, turn on Tasmota's <strong>SetOption114</strong>. Then taps, holds and multi-touches no longer switch the relays and only send events. To turn it on, open <strong>Tools</strong> &rarr; <strong>Console</strong> on the switch and type:</p>
     <pre><code>SetOption114 1</code></pre>
     <p>Type <code>SetOption114 0</code> to turn it off again.</p>
     <div class="warn">
       <p>SetOption114 is a Tasmota setting and also changes how Tasmota handles physical switch inputs. Only use it if you want all logic in Home Assistant.</p>
     </div>
+
+    <h2 id="swipe-details">Swipe details</h2>
+    <p>Swipe events tell Home Assistant more than "a swipe happened". Each swipe event has these attributes:</p>
+    <table>
+      <tr><th>Attribute</th><th>Meaning</th></tr>
+      <tr><td><code>start</code></td><td>Channel where the swipe started (1 to 10)</td></tr>
+      <tr><td><code>stop</code></td><td>Channel where the swipe stopped</td></tr>
+      <tr><td><code>length</code></td><td>Number of channels the swipe covered, 1 to 10. A swipe across the whole panel is 10.</td></tr>
+      <tr><td><code>duration</code></td><td>How long the swipe took, in milliseconds. Missing if the panel did not report the finger landing, and for swipes simulated from the dashboard.</td></tr>
+    </table>
+    <p>Use them to react differently to short and long swipes, or to slow and fast ones. This automation only turns the office lights off on a long swipe down. Replace <code>event.office_swipe_down</code> with your own entity:</p>
+    <pre><code>triggers:
+  - trigger: state
+    entity_id: event.office_swipe_down
+conditions:
+  - condition: template
+    value_template: "{{ trigger.to_state.attributes.length >= 8 }}"
+actions:
+  - action: light.turn_off
+    target:
+      area_id: office</code></pre>
+
+    <h2 id="dimmer">Swipe dimmer</h2>
+    <p>The switch can set up swipe dimming for any light in Home Assistant for you. Swipe up makes the light brighter, swipe down makes it darker. A longer swipe changes the brightness more, and a faster swipe more again.</p>
+    <p>It works with a <em>blueprint</em>: a ready-made automation that the switch creates for itself, with its own MQTT topics already filled in. You only choose which lights it controls.</p>
+
+    <h3>Import the blueprint</h3>
+    <ol class="steps">
+      <li><strong>Open the Swipes page</strong>
+        On the switch's dashboard, click <strong>Swipes</strong>. At the bottom you find the <strong>Home Assistant Dimmer</strong> box.</li>
+      <li><strong>Click Import Blueprint</strong>
+        This opens My Home Assistant, which asks for your Home Assistant address the first time. Confirm the import in Home Assistant.</li>
+      <li><strong>Create the automation</strong>
+        In Home Assistant, go to <strong>Settings</strong> &rarr; <strong>Automations &amp; scenes</strong> &rarr; <strong>Blueprints</strong>, select the "<em>[switch name]</em> swipe dimmer" blueprint and create an automation from it.</li>
+      <li><strong>Choose the lights</strong>
+        Pick the lights, light groups or areas to dim, and save.</li>
+    </ol>
+    <p>The import button only appears when the switch has an IP address, and Home Assistant must be able to reach the switch at that address.</p>
+    <div class="note">
+      <p><strong>If the import fails</strong>, for example because Home Assistant cannot reach the switch or the switch has a web password, click <strong>Download blueprint</strong> instead. Copy the file to <code>config/blueprints/automation/</code> in Home Assistant, reload automations, and continue with step 3.</p>
+    </div>
+
+    <h3>Dimmer settings</h3>
+    <table>
+      <tr><th>Setting</th><th>Default</th><th>What it does</th></tr>
+      <tr><td>Light(s)</td><td>–</td><td>The lights, light groups or areas to dim</td></tr>
+      <tr><td>Brightness % per channel</td><td>5</td><td>How much one channel of swipe changes the brightness at the reference speed. A full-panel swipe covers 10 channels.</td></tr>
+      <tr><td>Reference speed</td><td>40 ms per channel</td><td>Swipes at this speed get the plain step. Faster swipes get more, slower ones less.</td></tr>
+      <tr><td>Slowest speed multiplier</td><td>0.5</td><td>Smallest multiplier for slow swipes</td></tr>
+      <tr><td>Fastest speed multiplier</td><td>3</td><td>Largest multiplier for fast swipes</td></tr>
+      <tr><td>Transition</td><td>0.3 s</td><td>How smoothly the brightness changes</td></tr>
+    </table>
+    <p>With the defaults, a quick full-panel swipe changes the brightness by up to 100%, and a slow half-panel swipe by about 12%. Every swipe changes it by at least 1%.</p>
+    <ul>
+      <li>Dimming down to 0% switches the light off. Swipe up to switch it on again.</li>
+      <li>The swipe speed is measured from the moment your finger touches the panel. Resting your finger before you move it makes the swipe count as slower.</li>
+      <li>The blueprint contains the switch's MQTT topic at the time of import. If you change the switch's MQTT topic, import the blueprint again.</li>
+      <li>Every switch has its own blueprint. Import it once per switch.</li>
+    </ul>
 
     <h2 id="lights">LED segments as lights</h2>
     <p>Each LED segment appears as a light, named after its <strong>Friendly Name</strong>.</p>
@@ -82,9 +155,26 @@
     <p>A colour set from Home Assistant lasts until the switch restarts. To keep a colour permanently, set it on the <a href="guide.html#segments">LED Segments</a> page.</p>
     <p>Ideas: use a segment as a status light (red when the alarm is on, green when the door is locked), or switch on a dim night light at bedtime.</p>
 
-    <h2 id="cleanup">After renaming zones or segments</h2>
-    <p>The switch tells Home Assistant about its entities once after every restart. After renaming or adding zones or segments, restart the switch. Old entities with the previous names may remain in Home Assistant. You can remove them on the MQTT device page in Home Assistant, or see <a href="help.html#stale">the help page</a>.</p>
+    <h2 id="cleanup">Keeping entities up to date</h2>
+    <p>The switch keeps its Home Assistant entities in step with its settings by itself:</p>
+    <ul>
+      <li><strong>Saving Touch Zones or Multi-Touch</strong> publishes new and renamed events and removes old ones within a few seconds.</li>
+      <li><strong>Saving LED Segments</strong> restarts the app, which updates the lights.</li>
+      <li><strong>At every start</strong>, the switch publishes all entities again and removes the ones it no longer uses, such as a renamed zone or a removed hold.</li>
+    </ul>
+    <p>The switch only removes entities it created itself, never entities from other devices. If its settings file could not be loaded at start-up, it skips the removal, so nothing is lost by mistake.</p>
+
+    <h3>Console commands</h3>
+    <p>Open <strong>Tools</strong> &rarr; <strong>Console</strong> on the switch:</p>
+    <table>
+      <tr><th>Command</th><th>What it does</th></tr>
+      <tr><td><code>TxuCleanup</code></td><td>Removes old entities now. Use it if the automatic removal was skipped.</td></tr>
+      <tr><td><code>TxuCleanup old_topic</code></td><td>Removes all entities created under an old MQTT topic, for example after you changed the topic in Tasmota's MQTT settings.</td></tr>
+    </table>
+    <p>Each removed entity is listed in the console.</p>
   </main>
+
+  <a class="to-contents" href="#contents">&uarr; Contents</a>
 
   <footer class="site-footer">
     <div class="wrap">

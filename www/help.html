@@ -74,7 +74,26 @@
 
     <details>
       <summary>Double taps are counted as two single taps</summary>
-      <p>Increase the <strong>Tap Window</strong> on the Touch Zones page, for example from 700 to 900 milliseconds.</p>
+      <p>Increase the <strong>Tap Window</strong> on the Basic Settings page, for example from 700 to 900 milliseconds.</p>
+    </details>
+
+    <details>
+      <summary>A tap and a zone that overlaps it both fire</summary>
+      <p>With <strong>Multi-Zone Behavior</strong> set to <strong>Fire All Zones</strong>, every zone that contains the tapped channels runs. Set it to <strong>Best Match(es)</strong> on the Basic Settings page, so only the smallest matching zone runs.</p>
+    </details>
+
+    <details>
+      <summary>My hold does not fire, or fires as a tap</summary>
+      <ul>
+        <li>Check that the zone has <strong>Hold</strong> ticked and at least one hold added.</li>
+        <li>A press only counts as a hold when it is at least as long as the shortest hold's <strong>Minimum Duration</strong>. Shorter presses are taps.</li>
+        <li>Holds without a short minimum only fire after 5 seconds, when the panel reports its own hold. Lower the minimum, for example to 1000 ms, for a quicker hold.</li>
+      </ul>
+    </details>
+
+    <details>
+      <summary>A short hold and a long hold both fire</summary>
+      <p>The two holds are probably on overlapping zones, and <strong>Multi-Zone Behavior</strong> is <strong>Fire All Zones</strong>. Set it to <strong>Best Match(es)</strong>, so only the hold with the highest minimum your press reached fires.</p>
     </details>
 
     <details>
@@ -125,30 +144,45 @@
       <summary>The switch does not appear in Home Assistant</summary>
       <ul>
         <li>Check that the Tasmota main page shows the <strong>MQTT</strong> badge. If not, check the MQTT settings under <strong>Configuration</strong> &rarr; <strong>MQTT</strong>.</li>
-        <li>Type <code>BrRestart</code> in the console. This makes the app announce all its entities again.</li>
+        <li>Type <code>BrRestart</code> in the console. This makes the app announce all its entities again. Discovery is not repeated when MQTT reconnects, so after an MQTT outage this may be needed.</li>
       </ul>
     </details>
 
     <details id="stale">
-      <summary>Old entities remain after renaming a zone or segment</summary>
-      <p>Restart the switch so it announces the new names. The old entities stay in Home Assistant until you remove them:</p>
-      <ol>
-        <li>In Home Assistant, go to <strong>Settings</strong> &rarr; <strong>Devices &amp; services</strong> &rarr; <strong>MQTT</strong> &rarr; <strong>Configure</strong>.</li>
-        <li>Under <strong>Publish a packet</strong>, enter the topic of the old entity, for example <code>homeassistant/event/[device-topic]/TAP_oldname_1/config</code>. <code>[device-topic]</code> is the MQTT topic of your switch, which you can see in the Tasmota MQTT settings.</li>
-        <li>Leave the payload empty, tick <strong>Retain</strong> and click <strong>Publish</strong>. The entity disappears.</li>
-      </ol>
-      <p>For old segment lights, the topic starts with <code>homeassistant/light/</code> instead.</p>
+      <summary>Old entities remain after renaming a zone, hold or segment</summary>
+      <p>The switch removes entities it no longer uses by itself, a few seconds after you save Touch Zones or Multi-Touch, and at every start. If old entities remain:</p>
+      <ul>
+        <li>Type <code>BrRestart</code> in the console and wait a few seconds.</li>
+        <li>Check the console for the line <code>config not loaded, HA cleanup skipped</code>. Then the settings file could not be read, and the switch skipped the removal on purpose. Fix the settings first, then type <code>TxuCleanup</code>.</li>
+        <li>If you changed the switch's MQTT topic, the old entities sit under the old topic. Type <code>TxuCleanup old_topic</code>, using the previous topic.</li>
+      </ul>
+      <p>See <a href="home-assistant.html#cleanup">Keeping entities up to date</a>.</p>
+    </details>
+
+    <details>
+      <summary>After updating to version 2, my multi-touch or swipe down automation stopped working</summary>
+      <p>Version 2 renamed two events: <code>MULTI</code> is now <code>MULTI_1</code>, and <code>SWIPE_DN</code> is now <code>SWIPE_DOWN</code>. Change your automations to the new entities. The old entities are removed automatically.</p>
+    </details>
+
+    <details>
+      <summary>The swipe dimmer import does not work</summary>
+      <ul>
+        <li>The import button only appears when the switch has an IP address.</li>
+        <li>Home Assistant must be able to reach the switch at that address. If it cannot, or the switch has a web password, use <strong>Download blueprint</strong> and copy the file to <code>config/blueprints/automation/</code> in Home Assistant. See <a href="home-assistant.html#dimmer">Swipe dimmer</a>.</li>
+      </ul>
     </details>
 
     <details>
       <summary>Taps switch the relays even though I want Home Assistant to decide</summary>
-      <p>Either leave the relay boxes empty for those actions, or turn on <code>SetOption114 1</code> in the console. See <a href="home-assistant.html#events">Home Assistant</a>.</p>
+      <p>Either leave the relay boxes empty for those actions, or turn on <code>SetOption114 1</code> in the console. SetOption114 applies to taps, holds and multi-touches. See <a href="home-assistant.html#events">Home Assistant</a>.</p>
     </details>
 
     <h2 id="limits">Known limitations</h2>
     <ul>
       <li>Animated segments stop after about 16 minutes while still showing ON.</li>
-      <li>New LEDs in touch zones or relay status LEDs, and new Home Assistant events, only appear after a restart.</li>
+      <li>New LEDs in tap feedback or relay status LEDs only light up after a restart.</li>
+      <li>Saving LED Segments restarts the app, so all segments switch off.</li>
+      <li>Holds of 5 seconds or longer cannot be told apart, because the panel reports its own hold after 5 seconds.</li>
       <li>Segment on/off states and temporary colours are not kept across restarts.</li>
       <li>A zone with <strong>Tap</strong> ticked but no taps added never does anything.</li>
       <li>Avoid double quotes (<code>"</code>) in zone and segment names. Home Assistant may not pick them up.</li>
