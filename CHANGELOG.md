@@ -14,13 +14,13 @@
 - **Faster holds.** A press now counts as a hold as soon as it is longer than the shortest hold on that channel and fires when you lift your finger. Before, every hold took 5 seconds. The panel's own 5 second hold still works and fires the hold with the highest minimum.
 - **Multi-touch taps.** Multi-touch works like a tap zone: a single, double or triple multi-touch can each do something different, with their own LED feedback. Set them up on the new Multi-Touch page. They use the Tap Window and Max Tap Behavior from Basic Settings, and the dashboard can simulate them. Your existing multi-touch action becomes tap 1 automatically.
 - **Swipe details in Home Assistant.** `SWIPE_UP` and `SWIPE_DOWN` events now include `start`, `stop`, `length` and `duration` as attributes, so automations can react differently to short and long, slow and fast swipes.
+- **Swipe dimmer for Home Assistant.** The Swipes page has a one-click import for a Home Assistant blueprint made for this switch: swipe up and down to dim any light, light group or area. Longer and faster swipes change the brightness more. If the import cannot reach the switch, download the blueprint instead.
 - **Best Match(es)** option for Multi-Zone Behavior. When zones overlap, only the best match fires: for taps the smallest zone, for holds the hold with the highest minimum that the press reached. Equally good matches fire together.
 
 ### Improved
 
 - **Tap settings moved to Basic Settings.** Tap Window, Max Tap Behavior, Multi-Zone Behavior, Tap LED Feedback and Cancel Animation are now on the Basic Settings page, because they apply to touch zones and multi-touch alike.
 - **Gestures page renamed to Swipes**, since swipes are the only thing left on it.
-
 - **The tap window no longer runs while your finger is on the panel.** It only measures the time between lifting your finger and touching again, so slow or firm taps still count as part of a double tap, and a shorter tap window can be used.
 - **More reliable touch detection**, based on the corrected message decoding below.
 - **Multi-touch behaves like a tap.** It now beeps, shows tap LED feedback and respects `SetOption114` (send events only, no relay actions). In v1 it switched relays even with `SetOption114` on.

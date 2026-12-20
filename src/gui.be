@@ -25,7 +25,7 @@ class GUI : Driver
     self.txu = txu
     self.config = txu.config
     self.gui_basic = gui_basic(self.config)
-    self.gui_swipes = gui_swipes(self.config)
+    self.gui_swipes = gui_swipes(self.config, txu)
     self.gui_zones = gui_zones(self.config)
     self.gui_multi = gui_multi(self.config)
     self.gui_animations = gui_animations(self.config)
@@ -41,6 +41,7 @@ class GUI : Driver
     webserver.on("/txubasic_save", / -> self.gui_basic.handle_save(), webserver.HTTP_POST)
     webserver.on("/txuswipes", / -> self.gui_swipes.handle_page(), webserver.HTTP_GET)
     webserver.on("/txuswipes_save", / -> self.gui_swipes.handle_save(), webserver.HTTP_POST)
+    webserver.on("/txu_swipe_dimmer.yaml", / -> self.gui_swipes.handle_blueprint(), webserver.HTTP_GET)
     webserver.on("/txuzones", / -> self.gui_zones.handle_page(), webserver.HTTP_GET)
     webserver.on("/txuzones_save", / -> self.gui_zones.handle_save(), webserver.HTTP_POST)
     webserver.on("/txumulti", / -> self.gui_multi.handle_page(), webserver.HTTP_GET)

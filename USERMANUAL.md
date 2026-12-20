@@ -206,6 +206,43 @@ Fires when a finger slides up or down across the panel. Configure relay On, Off,
 
 The `SWIPE_UP` and `SWIPE_DOWN` events also tell Home Assistant where the swipe started and stopped, how long it was and how long it took (see [Swipe details](#swipe-details)). Use those to react differently to short and long swipes, or to set a level from the swipe position.
 
+### Home Assistant Dimmer
+
+The **Home Assistant Dimmer** box on the Swipes page sets up swipe dimming for any light in Home Assistant, without writing an automation yourself. Swipe up makes the light brighter, swipe down makes it darker. A longer swipe changes the brightness more, and a faster swipe more again.
+
+The box provides a Home Assistant *blueprint*, a ready-made automation made for this switch. It already contains the switch's MQTT topics, so you only choose which lights it controls.
+
+**Import (recommended):**
+
+1. Click **Import Blueprint** in the box. This opens My Home Assistant, which asks for your Home Assistant address the first time.
+2. Confirm the import in Home Assistant.
+3. Go to **Settings → Automations & scenes → Blueprints**, select the "*{switch name}* swipe dimmer" blueprint and create an automation from it.
+4. Choose the lights, light groups or areas to dim, and save.
+
+The import button only appears when the switch has an IP address, and Home Assistant must be able to reach the switch at that address.
+
+**Download:** if the import fails, for example because Home Assistant cannot reach the switch or the switch has a web password, click **Download blueprint**. Copy the file to `config/blueprints/automation/` in Home Assistant, reload automations, and continue with step 3.
+
+**Settings** in the automation:
+
+| Setting | Default | What it does |
+|---|---|---|
+| Light(s) | — | The lights, light groups or areas to dim |
+| Brightness % per channel | 5 | How much one channel of swipe changes the brightness at the reference speed. A full-panel swipe covers 10 channels. |
+| Reference speed | 40 ms per channel | Swipes at this speed get the plain step. Faster swipes get more, slower ones less. |
+| Slowest speed multiplier | 0.5 | Smallest multiplier for slow swipes |
+| Fastest speed multiplier | 3 | Largest multiplier for fast swipes |
+| Transition | 0.3 s | How smoothly the brightness changes |
+
+With the defaults, a quick full-panel swipe changes the brightness by up to 100%, and a slow half-panel swipe by about 12%. Every swipe changes it by at least 1%.
+
+Good to know:
+
+- Dimming down to 0% switches the light off. Swipe up to switch it on again.
+- The swipe speed is measured from the moment your finger touches the panel. Resting your finger before you move it makes the swipe count as slower.
+- The blueprint contains the switch's MQTT topic at the time of import. If you change the switch's MQTT topic, import the blueprint again and update the automation.
+- Every switch has its own blueprint. Import it once per switch you want to dim with.
+
 ---
 
 ## LED Segments

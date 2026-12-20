@@ -534,6 +534,21 @@ Swipe events add the swipe details, which HA exposes as attributes of the event 
 
 Other events carry no extra fields: their behaviour is configured on the device. The swipe details are only used in HA, the device's own swipe relay actions do not depend on them.
 
+### Swipe dimmer blueprint
+
+`GUISwipes.handle_blueprint()` serves `/txu_swipe_dimmer.yaml`, an HA automation blueprint generated on each request. It is built from the switch's current `device_name` and `device_topic`, and its two MQTT triggers use the same topics as `_send_event` (`txu/{device_topic}/event/` + `_event_name_swipe_up()` / `_event_name_swipe_down()`), so the topics always match the events. Strings that come from the device are written as YAML double-quoted scalars (`_q`).
+
+The automation calls `light.turn_on` with `brightness_step_pct` on the selected target: positive for `SWIPE_UP`, negative for `SWIPE_DOWN`. The step is:
+
+```
+factor = clamp(ref_ms_per_channel * length / duration, min_factor, max_factor)   # 1 if duration is missing
+step   = max(round(length * pct_per_channel * factor), 1)
+```
+
+Blueprint inputs: `target` (lights, light groups or areas), `pct_per_channel` (default 5), `ref_ms_per_channel` (default 40), `min_factor` (0.5), `max_factor` (3) and `transition` (0.3 s). The automation runs in `queued` mode, so quick consecutive swipes are all applied.
+
+The Swipes page shows a My Home Assistant import badge pointing at `http://{ip}/txu_swipe_dimmer.yaml` when the switch has a Wi-Fi or Ethernet IP, plus a download button (`txu_swipe_dimmer_{device_topic}.yaml`). HA must be able to reach the switch over HTTP for the import. The topics are fixed in the imported blueprint, so it has to be imported again after the device topic changes.
+
 ### Segment lights
 
 Each segment is published as an HA MQTT light entity:
@@ -561,7 +576,8 @@ All pages are served by the `GUI` driver. Routes are registered in `gui.be` via 
 | `/txubasic` | `GUIBasic` | Hardware variant, background color, startup animation, smart toggle, tap settings (tap window, max tap behavior, multi-zone behavior, tap LED feedback, cancel animation) |
 | `/txuzones` | `GUIZones` | Touch zone definitions (channels, tap configs, hold configs) |
 | `/txumulti` | `GUIMulti` | Multi-touch taps |
-| `/txuswipes` | `GUISwipes` | Swipe up/down relay actions |
+| `/txuswipes` | `GUISwipes` | Swipe up/down relay actions, HA swipe dimmer blueprint import/download |
+| `/txu_swipe_dimmer.yaml` | `GUISwipes` | HA swipe dimmer blueprint for this switch (generated on request) |
 | `/txuanimations` | `GUIAnimations` | Animation preset library |
 | `/txusegments` | `GUISegments` | LED segment groups, colors, relay links |
 | `/txumain_action` | `GUIMain` | AJAX: segment toggle, tap/gesture simulation, color change |
