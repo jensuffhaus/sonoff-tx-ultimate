@@ -1,6 +1,6 @@
 # Changelog
 
-## v2.0.0 (unreleased)
+## v2.0.0 (20 Dec 2026)
 
 ### Breaking changes
 
@@ -47,6 +47,6 @@ The messages from the touch controller were analysed again on a real device. Sev
 4. Open **Touch Zones** and **Multi-Touch** and click **Save** on each to write the config in the new format.
 5. In Home Assistant, change automations that use `MULTI` to `MULTI_1` and `SWIPE_DN` to `SWIPE_DOWN`. The old `MULTI` and `SWIPE_DN` entities are removed automatically after the restart.
 
-## v1.0.0
+## v1.0.0 (5 Dec 2026)
 
 First public release.
