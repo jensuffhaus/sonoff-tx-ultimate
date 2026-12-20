@@ -26,8 +26,8 @@ class GUI : Driver
     self.config = txu.config
     self.gui_basic = gui_basic(self.config)
     self.gui_swipes = gui_swipes(self.config, txu)
-    self.gui_zones = gui_zones(self.config)
-    self.gui_multi = gui_multi(self.config)
+    self.gui_zones = gui_zones(self.config, txu)
+    self.gui_multi = gui_multi(self.config, txu)
     self.gui_animations = gui_animations(self.config)
     self.gui_main = gui_main(txu)
     self.gui_segments = gui_segments(self.config)

@@ -5,6 +5,7 @@ import json
 
 class Settings
   var config_file  # Store the config filename
+  var loaded       # true if the config came from the file, false if the defaults were used
   var led_background_color
   var startup_animation
   var cancel_animation
@@ -109,6 +110,8 @@ class Settings
       self.swipe_down_off_relays = swipe_down.find('off_relays', [])
       self.swipe_down_toggle_relays = swipe_down.find('toggle_relays', [])
 
+      self.loaded = true
+
     except .. as e, m
       print(f"Settings: Failed to load {self.config_file}: {e} - {m}")
       self._load_defaults()
@@ -117,6 +120,7 @@ class Settings
 
   def _load_defaults()
     print("Settings: Loading default configuration")
+    self.loaded = false
     self.led_background_color = '#000000'
     self.startup_animation = ''
     self.cancel_animation = ''

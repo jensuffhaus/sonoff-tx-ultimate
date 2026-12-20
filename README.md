@@ -97,7 +97,8 @@ autoexec.be
        │    ├─ Renderer()           — init WS2812 LED strip
        │    ├─ create layers        — background, segments, power, tap, effects
        │    ├─ tasmota.add_driver() — register for Tasmota callbacks
-       │    └─ set_timer → _mqtt_connected()
+       │    ├─ add_cmd TxuCleanup, subscribe segment /set topics
+       │    └─ _publish_discovery() — retries until MQTT is connected
        └─ GUI.init()
             └─ tasmota.add_driver() — register web route handler
 ```
@@ -171,12 +172,17 @@ The central hub. Implements the Tasmota `Driver` interface and orchestrates ever
 | `_set_light_state(name, state, sync_relays)` | Turn segment on/off, trigger animation, sync |
 | `_set_segment_color(name, h, s, v, publish)` | Update HSV color for a segment |
 | `_get_animation_callback(preset, mask)` | Resolve preset name to animation closure |
-| `_mqtt_connected()` | Retry loop — publishes all MQTT discovery + states when connected |
-| `_publish_event_entity()` | Publish one MQTT event entity per event type |
-| `_event_name_tap(zone, count)`, `_event_name_hold(zone, hold)`, `_event_name_multi(count)`, `_event_name_swipe_up()`, `_event_name_swipe_down()` | Build each event name; used both when firing and for discovery so the names always match |
-| `_send_event(event_name, data)` | Fire a named MQTT event; `data` is an optional map of extra payload fields |
+| `_publish_discovery()` | Retry loop — publishes all MQTT discovery + states when connected, then runs the discovery cleanup. Called at start-up and after saving zones or multi-touch |
+| `_publish_event(event_name)` | Publish HA event discovery for one event |
 | `_publish_light(id, name)` | Publish HA light discovery for a segment |
 | `_publish_light_state(name, state)` | Publish current segment state to MQTT |
+| `_discovery_topic_event(name)`, `_discovery_topic_light(segment)` | Build discovery topics; used for publishing and cleanup |
+| `_cleanup_discovery(device_topic)` | Remove retained TX Ultimate discovery configs under `device_topic` that are no longer published |
+| `_is_txu_discovery(payload)` | True if a discovery config names the TX Ultimate model |
+| `_cmd_cleanup(payload)` | `TxuCleanup [topic]` console command |
+| `_send_event(event_name, data)` | Fire a named MQTT event; `data` is an optional map of extra payload fields |
+| `_event_names()` | All event names of the current config; used for discovery and cleanup |
+| `_event_name_tap(zone, count)`, `_event_name_hold(zone, hold)`, `_event_name_multi(count)`, `_event_name_swipe_up()`, `_event_name_swipe_down()` | Build each event name; used both when firing and for discovery so the names always match |
 
 **Tap state variables:**
 
@@ -510,7 +516,24 @@ Color storage: segments store colors as HSV `{h, s, v}` in memory. Conversion to
 
 ### Connection
 
-All MQTT discovery and initial state publishing happens in `_mqtt_connected()`, which is scheduled from `init()` via a 1-second timer and retries until `mqtt.connected()` is true. This ensures all discovery messages publish regardless of broker startup order. It runs once per boot or `BrRestart`; it is not re-run on a later MQTT reconnect, so changes to zones or segments are published only after a restart.
+All MQTT discovery happens in `_publish_discovery()`: event entities, segment lights and their current states, followed by the discovery cleanup. While MQTT is disconnected or a cleanup is still running, it retries every second on the named timer `txu_discovery`, so discovery publishes regardless of broker startup order and quick successive calls merge into one. It is not re-run on a later MQTT reconnect.
+
+It is called from `init()` and after saving the Touch Zones or Multi-Touch page, so new, renamed and removed events reach HA without a restart. Saving LED Segments restarts Berry, so segment changes go through `init()`. Other pages do not change any entities.
+
+The segment `/set` subscriptions are made once in `init()`, not in `_publish_discovery()`. Tasmota keeps Berry subscriptions across connects and reconnects, and a repeated subscription could deliver segment commands twice.
+
+### Discovery cleanup
+
+Retained discovery configs stay on the broker after a zone, hold, multi-touch tap or segment is renamed or removed, so HA keeps the old entity. `_cleanup_discovery(device_topic)` removes them:
+
+1. Builds the list of current discovery topics from `_event_names()`, `_discovery_topic_event()` and `_discovery_topic_light()`, the same functions used for publishing. For a `device_topic` other than the switch's own, the list is empty.
+2. Subscribes with a callback to `homeassistant/event/{device_topic}/+/config` and `homeassistant/light/{device_topic}/+/config`. The broker then sends all retained configs under them.
+3. For each non-empty config that is not in the list and whose payload has `device.model == "TX Ultimate"`, publishes an empty retained message to its topic, which makes HA delete the entity, and logs `TXU: removed stale HA entity {topic}`. Empty payloads, including the switch's own deletions coming back, are ignored.
+4. Unsubscribes after `CLEANUP_MS` (5 s) and logs the number of removed entities.
+
+It runs automatically at the end of `_publish_discovery()`, unless `config.loaded` is false. In that case the empty defaults would make every entity stale, so the cleanup is skipped and a log line says so.
+
+The `TxuCleanup` console command runs it on demand without the `loaded` check. `TxuCleanup <topic>` runs it for another device topic, for example the switch's previous MQTT topic, and so removes all TX Ultimate entities under it. The topic may not contain `+`, `#` or `/`, so the subscription cannot reach other devices. The command fails while MQTT is disconnected or another cleanup is still running.
 
 ### Event entities
 
@@ -664,7 +687,7 @@ This re-runs `autoexec.be` and reinitialises the full driver stack. Useful durin
 ## Known Limitations
 
 - **Segment animations expire.** An animated segment runs with a 999999 ms duration (about 16.7 minutes). The layer is then cleared, but the segment still reports ON until it is toggled off and on.
-- **Zone and power-LED edits need a restart for new LEDs.** The tap and power layer masks, and the Home Assistant discovery messages, are built once at start-up. Changes made on the Touch Zones page apply to tap actions immediately, but new LEDs and new event entities appear only after `BrRestart`.
+- **Zone and power-LED edits need a restart for new LEDs.** The tap and power layer masks are built once at start-up. Changes made on the Touch Zones page apply to tap actions and HA event entities immediately, but new LEDs light only after `BrRestart`.
 - **Segment state is not persisted.** All segments start OFF at boot, except relay-linked segments, which follow their relays. Colors set from Home Assistant or the dashboard sliders live in memory only.
 - **Touch frame parsing is lenient.** `poll()` ignores a read that does not start with `AA55`, so a frame split across reads is lost. `_parse_message` checks the frame length but not the CRC.
 - **A zone with `tap_enabled` and an empty `taps` list never fires.**

@@ -16,6 +16,7 @@ import helpers
 class TXUltimate : Driver
   static HARDWARE_HOLD_MS = 5000  # the touch controller sends its own hold this long after landing
   static MULTI_CHANNEL = 11       # the touch controller's own code for multi-touch
+  static CLEANUP_MS = 5000        # how long the HA cleanup collects retained discovery configs
 
   var touch
   var config
@@ -39,6 +40,8 @@ class TXUltimate : Driver
   var sequential_tap_channels
   var tap_cooldown
   var contending_zones       # zones still in contention this sequence
+
+  var cleanup_running        # true while an HA discovery cleanup is collecting configs
 
   def init(tx, rx)
     if !tx
@@ -131,8 +134,17 @@ class TXUltimate : Driver
 
     tasmota.add_driver(self)
 
-    # Kick off MQTT setup — retries until connected
-    tasmota.set_timer(1000, /-> self._mqtt_connected())
+    self.cleanup_running = false
+    tasmota.add_cmd('TxuCleanup', /cmd, idx, payload -> self._cmd_cleanup(payload))
+
+    # Segment commands from HA. Tasmota keeps subscriptions across (re)connects, so this
+    # is done once; segment changes restart Berry.
+    for segment : self.config.segments
+      mqtt.subscribe(helpers.sanitize_topic(f"txu/{self.device_topic}/segment/{segment['name']}/set"))
+    end
+
+    # Publish HA discovery — retries until connected
+    self._publish_discovery()
 
     self._do_buzzer()
     self._play_startup_animation()
@@ -361,8 +373,6 @@ class TXUltimate : Driver
     self._track_tap(self.MULTI_CHANNEL)
   end
 
-  # start/stop are channels 1-10 (up runs from high to low), duration is ms or nil.
-  # The swipe details are only sent to HA, the relay actions do not use them.
   def _do_swipe_up(start, stop, duration)
     self._cancel_tap_sequence(false)
     self._apply_relay_actions(
@@ -377,7 +387,6 @@ class TXUltimate : Driver
     self._send_event(self._event_name_swipe_up(), data)
   end
 
-  # start/stop are channels 1-10 (down runs from low to high), duration is ms or nil
   def _do_swipe_down(start, stop, duration)
     self._cancel_tap_sequence(false)
     self._apply_relay_actions(
@@ -455,7 +464,6 @@ class TXUltimate : Driver
     end
   end
 
-  # Multi-touch as a zone on its own channel, so its taps run through the normal tap sequence
   def _multi_zone()
     return {
       'name': 'Multi-Touch',
@@ -944,110 +952,54 @@ class TXUltimate : Driver
 
 
 
-  def _mqtt_connected()
-    if !mqtt.connected()
-      tasmota.set_timer(1000, /-> self._mqtt_connected())
+  def _publish_discovery()
+    tasmota.remove_timer("txu_discovery")
+    if !mqtt.connected() || self.cleanup_running
+      tasmota.set_timer(1000, /-> self._publish_discovery(), "txu_discovery")
       return
     end
 
-    # Event entity discovery
-    self._publish_event_entity()
-
-    # Segment discovery + current states
+    for event_name : self._event_names()
+      self._publish_event(event_name)
+    end
     for segment : self.config.segments
-      var seg_name = segment['name']
-      self._publish_light(seg_name, segment['friendly_name'])
-      self._publish_light_state(seg_name, self.segment_states[seg_name])
-      mqtt.subscribe(helpers.sanitize_topic(f"txu/{self.device_topic}/segment/{seg_name}/set"))
+      self._publish_light(segment['name'], segment['friendly_name'])
+      self._publish_light_state(segment['name'], self.segment_states[segment['name']])
+    end
+
+    # With the empty defaults every entity would count as stale
+    if self.config.loaded
+      self._cleanup_discovery(self.device_topic)
+    else
+      tasmota.log("TXU: config not loaded, HA cleanup skipped (run TxuCleanup to force)", 2)
     end
   end
 
-  def _publish_event_entity()
-    # Build list of all event names and publish one entity per event
-    var event_names = []
-
-    for zone : self.config.zones
-      if zone.find('tap_enabled', true)
-        var zone_taps = zone.find('taps', [])
-        for i:0..size(zone_taps)-1
-          event_names.push(self._event_name_tap(zone, i + 1))
-        end
-      end
-      if zone.find('hold_enabled', false)
-        for hold : zone.find('holds', [])
-          event_names.push(self._event_name_hold(zone, hold))
-        end
-      end
-    end
-
-    for i:0..size(self.config.multi_taps)-1
-      event_names.push(self._event_name_multi(i + 1))
-    end
-    event_names.push(self._event_name_swipe_up())
-    event_names.push(self._event_name_swipe_down())
-
-    for event_name : event_names
-      var topic = helpers.sanitize_topic("homeassistant/event/" + self.device_topic + "/" + event_name + "/config")
-      var payload =
-        "{"
-          + "\"name\":\"" + event_name + "\","
-          + "\"unique_id\":\"" + helpers.sanitize_topic(self.device_topic + "_event_" + event_name) + "\","
-          + "\"state_topic\":\"" + helpers.sanitize_topic("txu/" + self.device_topic + "/event/" + event_name) + "\","
-          + "\"event_types\":[\"fired\"],"
-          + "\"device\":{"
-            + "\"identifiers\":[\"" + self.device_topic + "\"],"
-            + "\"name\":\"" + self.device_name + "\","
-            + "\"manufacturer\":\"Sonoff\","
-            + "\"model\":\"TX Ultimate\","
-            + "\"connections\":[[\"mac\",\"" + self.device_mac + "\"],"
-            + "[\"topic\",\"" + self.device_topic + "\"]]"
-          + "}"
+  def _publish_event(event_name)
+    var topic = self._discovery_topic_event(event_name)
+    var payload =
+      "{"
+        + "\"name\":\"" + event_name + "\","
+        + "\"unique_id\":\"" + helpers.sanitize_topic(self.device_topic + "_event_" + event_name) + "\","
+        + "\"state_topic\":\"" + helpers.sanitize_topic("txu/" + self.device_topic + "/event/" + event_name) + "\","
+        + "\"event_types\":[\"fired\"],"
+        + "\"device\":{"
+          + "\"identifiers\":[\"" + self.device_topic + "\"],"
+          + "\"name\":\"" + self.device_name + "\","
+          + "\"manufacturer\":\"Sonoff\","
+          + "\"model\":\"TX Ultimate\","
+          + "\"connections\":[[\"mac\",\"" + self.device_mac + "\"],"
+          + "[\"topic\",\"" + self.device_topic + "\"]]"
         + "}"
-      mqtt.publish(topic, payload, true)
-    end
-  end
-
-  def _event_name_tap(zone, count)
-    return helpers.sanitize_topic(f"TAP_{zone['name']}_{count}")
-  end
-
-  def _event_name_hold(zone, hold)
-    var name = hold.find('name', '')
-    if name == nil || name == ''
-      return helpers.sanitize_topic(f"HOLD_{zone['name']}")
-    end
-    return helpers.sanitize_topic(f"HOLD_{zone['name']}_{name}")
-  end
-
-  def _event_name_multi(count)
-    return f"MULTI_{count}"
-  end
-
-  def _event_name_swipe_up()
-    return "SWIPE_UP"
-  end
-
-  def _event_name_swipe_down()
-    return "SWIPE_DOWN"
-  end
-
-  # data: optional map of extra fields, sent next to event_type and shown as attributes in HA
-  def _send_event(event_name, data)
-    var topic = helpers.sanitize_topic("txu/" + self.device_topic + "/event/" + event_name)
-    var payload = {'event_type': 'fired'}
-    if data != nil
-      for key : data.keys()
-        payload[key] = data[key]
-      end
-    end
-    mqtt.publish(topic, json.dump(payload))
+      + "}"
+    mqtt.publish(topic, payload, true)
   end
 
   def _publish_light(segment_name, friendly_name)
     # Find segment to determine if it has animation
     var segment = helpers.find_by(self.config.segments, 'name', segment_name)
 
-    var topic = helpers.sanitize_topic("homeassistant/light/" + self.device_topic + "/" + segment_name + "/config")
+    var topic = self._discovery_topic_light(segment_name)
 
     # Determine color mode based on animation
     var has_animation = false
@@ -1112,6 +1064,139 @@ class TXUltimate : Driver
 
     payload += "}"
     mqtt.publish(topic, payload, true)
+  end
+
+  def _discovery_topic_event(event_name)
+    return helpers.sanitize_topic("homeassistant/event/" + self.device_topic + "/" + event_name + "/config")
+  end
+
+  def _discovery_topic_light(segment_name)
+    return helpers.sanitize_topic("homeassistant/light/" + self.device_topic + "/" + segment_name + "/config")
+  end
+
+  def _cleanup_discovery(device_topic)
+    var current = []
+    if device_topic == self.device_topic
+      for event_name : self._event_names()
+        current.push(self._discovery_topic_event(event_name))
+      end
+      for segment : self.config.segments
+        current.push(self._discovery_topic_light(segment['name']))
+      end
+    end
+
+    var patterns = [
+      helpers.sanitize_topic("homeassistant/event/" + device_topic + "/+/config"),
+      helpers.sanitize_topic("homeassistant/light/" + device_topic + "/+/config")
+    ]
+    var removed = [0]  # in a list so the callbacks can update it
+
+    var on_config = def (topic, idx, payload_s, payload_b)
+      if payload_s != nil && size(payload_s) > 0 && !helpers.contains(current, topic) && self._is_txu_discovery(payload_s)
+        mqtt.publish(topic, "", true)
+        tasmota.log("TXU: removed stale HA entity " + topic, 2)
+        removed[0] += 1
+      end
+      return true
+    end
+
+    self.cleanup_running = true
+    for pattern : patterns
+      mqtt.subscribe(pattern, on_config)
+    end
+
+    # The broker sends the retained configs right after subscribing
+    tasmota.set_timer(self.CLEANUP_MS, def ()
+      for pattern : patterns
+        mqtt.unsubscribe(pattern)
+      end
+      self.cleanup_running = false
+      tasmota.log(f"TXU: HA cleanup for {device_topic} done, {removed[0]} removed", 2)
+    end)
+  end
+
+  def _is_txu_discovery(payload_s)
+    try
+      return json.load(payload_s)['device']['model'] == 'TX Ultimate'
+    except ..
+      return false
+    end
+  end
+
+  def _cmd_cleanup(payload)
+    if !mqtt.connected() || self.cleanup_running
+      tasmota.resp_cmnd_failed()
+      return
+    end
+    var device_topic = (payload != nil && payload != '') ? payload : self.device_topic
+    if string.find(device_topic, '+') >= 0 || string.find(device_topic, '#') >= 0 || string.find(device_topic, '/') >= 0
+      tasmota.resp_cmnd_error()  # wildcards or levels could reach other devices
+      return
+    end
+    self._cleanup_discovery(device_topic)
+    tasmota.resp_cmnd_str(f"Cleanup started for {device_topic}, see log")
+  end
+
+  def _send_event(event_name, data)
+    var topic = helpers.sanitize_topic("txu/" + self.device_topic + "/event/" + event_name)
+    var payload = {'event_type': 'fired'}
+    if data != nil
+      for key : data.keys()
+        payload[key] = data[key]
+      end
+    end
+    mqtt.publish(topic, json.dump(payload))
+  end
+
+
+
+  def _event_names()
+    var event_names = []
+
+    for zone : self.config.zones
+      if zone.find('tap_enabled', true)
+        var zone_taps = zone.find('taps', [])
+        for i:0..size(zone_taps)-1
+          event_names.push(self._event_name_tap(zone, i + 1))
+        end
+      end
+      if zone.find('hold_enabled', false)
+        for hold : zone.find('holds', [])
+          event_names.push(self._event_name_hold(zone, hold))
+        end
+      end
+    end
+
+    for i:0..size(self.config.multi_taps)-1
+      event_names.push(self._event_name_multi(i + 1))
+    end
+    event_names.push(self._event_name_swipe_up())
+    event_names.push(self._event_name_swipe_down())
+    return event_names
+  end
+
+  def _event_name_tap(zone, count)
+    return helpers.sanitize_topic(f"TAP_{zone['name']}_{count}")
+  end
+
+  def _event_name_hold(zone, hold)
+    var name = hold.find('name', '')
+    if name == nil || name == ''
+      return helpers.sanitize_topic(f"HOLD_{zone['name']}")
+    end
+    return helpers.sanitize_topic(f"HOLD_{zone['name']}_{name}")
+  end
+
+  def _event_name_multi(count)
+    return f"MULTI_{count}"
+  end
+
+  def _event_name_swipe_up()
+    return "SWIPE_UP"
+  end
+
+  def _event_name_swipe_down()
+    return "SWIPE_DOWN"
   end
 end
 

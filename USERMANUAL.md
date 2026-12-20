@@ -172,7 +172,7 @@ Example: a hold with minimum 800 ms and a hold named `long` with minimum 3000 ms
 
 ### Applying zone changes
 
-Tap and hold actions use zone edits immediately. LEDs that no zone used at boot do not light for tap feedback until Berry is restarted (`BrRestart`), and new Home Assistant event entities appear only after a restart.
+Tap and hold actions use zone edits immediately, and Home Assistant gets the new, renamed and removed events a few seconds after you save. LEDs that no zone used at boot do not light for tap feedback until Berry is restarted (`BrRestart`).
 
 ### Zone design tips
 
@@ -363,9 +363,26 @@ Publish to `txu/{device_topic}/segment/{segment_name}/set`:
 
 ### Rebuilding HA entities
 
-If entities become stale (e.g. after renaming zones), reboot the device or run `BrRestart`. Discovery messages are published once per boot or `BrRestart`, not on every MQTT reconnect.
+The switch updates its Home Assistant entities by itself:
 
-To remove stale entities manually: in HA Developer Tools → MQTT, publish an empty retained message to the stale entity's discovery topic (e.g. `homeassistant/event/{device_topic}/{EVENT_NAME}/config`).
+- **Touch Zones and Multi-Touch:** saving the page publishes the new and renamed events and removes the old ones.
+- **LED Segments:** saving the page restarts Berry, which updates the light entities.
+- **At every start or `BrRestart`:** all entities are published again. This is not repeated when MQTT reconnects, so after an MQTT outage during a save, run `BrRestart`.
+
+**Old entities are removed automatically.** After publishing discovery, the switch looks for Home Assistant entities it created earlier that are no longer in its configuration, for example a renamed zone, a removed hold, or the v1 `MULTI` and `SWIPE_DN` events, and removes them. Each removed entity is listed in the Tasmota console as `TXU: removed stale HA entity …`.
+
+If `txultimate.json` could not be loaded at start-up and the empty defaults are used, the automatic cleanup is skipped. Otherwise it would remove every entity. The console then shows `TXU: config not loaded, HA cleanup skipped`.
+
+**Clean up from the console:**
+
+| Command | What it does |
+|---|---|
+| `TxuCleanup` | Runs the cleanup now, also when the config did not load. With the empty defaults, this removes all of this switch's entities. |
+| `TxuCleanup <old_topic>` | Removes all entities that were created under an old MQTT topic of this switch, for example after you changed the topic in Tasmota's MQTT settings. |
+
+The cleanup only removes entities created by the TX Ultimate firmware, never entities from other devices. The topic must not contain `+`, `#` or `/`.
+
+To remove a single entity by hand: in HA Developer Tools → MQTT, publish an empty retained message to the entity's discovery topic (e.g. `homeassistant/event/{device_topic}/{EVENT_NAME}/config`).
 
 ### SetOption114
 
@@ -404,6 +421,12 @@ The **Max Tap Behavior** is set to a Cancel mode. If you're reaching the maximum
 - Confirm MQTT is connected (Tasmota console: `Status 6` should show `MqttCount > 0`)
 - Run `BrRestart` from the Tasmota console to force republishing of all discovery messages
 - Check the MQTT broker for messages under `homeassistant/event/` and `homeassistant/light/`
+
+**Old or duplicate entities in Home Assistant**
+
+- Run `BrRestart`. The switch removes entities that are no longer in its configuration. This also happens each time you save Touch Zones or Multi-Touch.
+- If you changed the switch's MQTT topic, run `TxuCleanup <old_topic>` to remove the entities created under the old topic.
+- See [Rebuilding HA entities](#rebuilding-ha-entities).
 
 **Segment color changes in HA don't persist after reboot**
 

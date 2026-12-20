@@ -7,9 +7,11 @@ import helpers
 
 class GUIMulti
   var config
+  var txu
 
-  def init(config)
+  def init(config, txu)
     self.config = config
+    self.txu = txu
   end
 
   def handle_page()
@@ -154,6 +156,7 @@ class GUIMulti
 
       if self.config.save()
         self.config.reload()
+        self.txu._publish_discovery()
         webserver.redirect("/txumulti?saved=1")
         webserver.content_stop()
       else
