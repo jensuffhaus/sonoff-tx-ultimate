@@ -68,6 +68,7 @@ sonoff-tx-ultimate/
 │   ├── gui_zones.be            # Touch zones config page
 │   ├── gui_multi.be            # Multi-touch config page
 │   ├── gui_swipes.be           # Swipes config page
+│   ├── gui_blueprints.be       # HA dimmer blueprints page and blueprint YAML
 │   ├── gui_animations.be       # Animation presets config page
 │   ├── gui_segments.be         # LED segments config page
 │   └── txultimate.json         # Default config (excluded from .tapp package)
@@ -125,6 +126,7 @@ TXUltimate.every_50ms()
 | `GUIZones` | `gui_zones.be` | Touch zones page |
 | `GUIMulti` | `gui_multi.be` | Multi-touch page |
 | `GUISwipes` | `gui_swipes.be` | Swipes page |
+| `GUIBlueprints` | `gui_blueprints.be` | HA Dimmer Blueprints page and blueprint routes |
 | `GUIAnimations` | `gui_animations.be` | Animation presets page |
 | `GUISegments` | `gui_segments.be` | LED segments page |
 
@@ -592,9 +594,13 @@ Swipe events add the swipe details, which HA exposes as attributes of the event 
 
 Other events carry no extra fields: their behaviour is configured on the device. The swipe details are only used in HA, the device's own swipe relay actions do not depend on them.
 
-### Swipe dimmer blueprint
+### Dimmer blueprints
 
-`GUISwipes.handle_blueprint()` serves `/txu_swipe_dimmer.yaml`, an HA automation blueprint generated on each request. It is built from the switch's current `device_name` and `device_topic`, and its two MQTT triggers use the same topics as `_send_event` (`txu/{device_topic}/event/` + `_event_name_swipe_up()` / `_event_name_swipe_down()`), so the topics always match the events. Strings that come from the device are written as YAML double-quoted scalars (`_q`).
+The HA Dimmer Blueprints page (`GUIBlueprints`, `gui_blueprints.be`) offers HA automation blueprints made for this switch. Each one is generated on request from the current config, so the YAML always matches the events.
+
+#### Swipe dimmer
+
+`GUIBlueprints.handle_swipe()` serves `/txu_swipe_dimmer.yaml`, an HA automation blueprint generated on each request. It is built from the switch's current `device_name` and `device_topic`, and its two MQTT triggers use the same topics as `_send_event` (`txu/{device_topic}/event/` + `_event_name_swipe_up()` / `_event_name_swipe_down()`), so the topics always match the events. Strings that come from the device are written as YAML double-quoted scalars (`_q`).
 
 The automation calls `light.turn_on` with `brightness_step_pct` on the selected target: positive for `SWIPE_UP`, negative for `SWIPE_DOWN`. The step is:
 
@@ -605,7 +611,22 @@ step   = max(round(length * pct_per_channel * factor), 1)
 
 Blueprint inputs: `target` (lights, light groups or areas), `pct_per_channel` (default 5), `ref_ms_per_channel` (default 40), `min_factor` (0.5), `max_factor` (3) and `transition` (0.3 s). The automation runs in `queued` mode, so quick consecutive swipes are all applied.
 
-The Swipes page shows a My Home Assistant import badge pointing at `http://{ip}/txu_swipe_dimmer.yaml` when the switch has a Wi-Fi or Ethernet IP, plus a download button (`txu_swipe_dimmer_{device_topic}.yaml`). HA must be able to reach the switch over HTTP for the import. The topics are fixed in the imported blueprint, so it has to be imported again after the device topic changes.
+#### Tap, hold and multi-touch dimmers
+
+`handle_zones(kind)` serves the tap or hold dimmer, covering every zone that has taps or holds (`_zones_with(kind)`), and `handle_multi()` the multi-touch dimmer. Both build the YAML with `_count_blueprint()`:
+
+- **Zone:** the tap and hold blueprints have a `zone` select input listing the zone names. Variables map each zone to its event topics (`zone_topics`), its `steps_per_count` (`zone_steps`) and its number of taps or holds (`zone_items`). The multi-touch blueprint has no input and one fixed group.
+- **Triggers:** one MQTT trigger per distinct event topic of all zones, built with the same `_event_name_tap/_hold/_multi()` as the events. In `separate` event mode that is one topic per count; in `combined` mode one per zone. A template condition, `trigger.topic in zone_topics[zone]`, keeps only the selected zone's events.
+- **Count:** read from the `count` payload field, which both event modes send.
+- **Step mode** (default): `light.turn_on` with `brightness_step_pct = ±step_pct × steps`, from the current brightness. The direction is an input (`up` or `down`); to dim both ways, users create one automation per zone. `steps_per_count` is generated from the `immediate` flags: an immediate tap or hold has already stepped for its own count, so count n adds `n − m` steps, where m is the highest earlier immediate count (0 if none). With all items immediate, every event steps once; with none, count n steps n times.
+- **Levels mode:** `brightness_pct` from a comma-separated `levels` input, one per count. Counts past the list use the last level; `0` calls `light.turn_off`. An empty input gives levels spaced evenly over the zone's items (`count × 100 / zone_items`).
+- Other inputs: `target`, `transition` (0.3 s). The automation runs in `queued` mode.
+
+#### Routes and the page
+
+Tasmota has 32 route slots (`WEBSERVER_REQ_HANDLER_HOOK_MAX`), shared by all Berry code on the device, and `webserver.on` raises `no more slots for webserver hooks` when they run out. HA names an imported blueprint after the URL host and path, ignoring the query string, so every blueprint needs its own path. `register()` therefore adds fixed routes only: the page and four blueprints, whatever the number of zones. The handlers read the config on every request, so new or changed zones need a re-import in HA, not a restart. A blueprint with nothing to cover returns a YAML comment.
+
+The page shows one frame per blueprint: Swipes, Taps and Holds if any zone has them, and Multi-Touch if it has taps. Each frame has a My Home Assistant import badge pointing at `http://{ip}/{path}` when the switch has a Wi-Fi or Ethernet IP, plus a download button (`{path}` with `_{device_topic}` added before `.yaml`). HA must be able to reach the switch over HTTP for the import. Zones, topics and counts are fixed in the imported blueprint, so it has to be imported again after the device topic, the zones, their taps or holds, their flags or the Event Mode change.
 
 ### Segment lights
 
@@ -634,8 +655,11 @@ All pages are served by the `GUI` driver. Routes are registered in `gui.be` via 
 | `/txubasic` | `GUIBasic` | Hardware variant, background color, startup animation, smart toggle, tap settings (tap window, max tap behavior, multi-zone behavior, tap LED feedback, cancel animation) |
 | `/txuzones` | `GUIZones` | Touch zone definitions (channels, tap configs, hold configs) |
 | `/txumulti` | `GUIMulti` | Multi-touch taps |
-| `/txuswipes` | `GUISwipes` | Swipe up/down relay actions, HA swipe dimmer blueprint import/download |
-| `/txu_swipe_dimmer.yaml` | `GUISwipes` | HA swipe dimmer blueprint for this switch (generated on request) |
+| `/txuswipes` | `GUISwipes` | Swipe up/down relay actions |
+| `/txublueprints` | `GUIBlueprints` | HA dimmer blueprint import/download for swipes, zone taps and holds, multi-touch |
+| `/txu_swipe_dimmer.yaml` | `GUIBlueprints` | HA swipe dimmer blueprint (generated on request) |
+| `/txu_tap_dimmer.yaml`, `/txu_hold_dimmer.yaml` | `GUIBlueprints` | HA tap and hold dimmer blueprints, zone picked in the automation |
+| `/txu_multi_dimmer.yaml` | `GUIBlueprints` | HA multi-touch dimmer blueprint |
 | `/txuanimations` | `GUIAnimations` | Animation preset library |
 | `/txusegments` | `GUISegments` | LED segment groups, colors, relay links |
 | `/txumain_action` | `GUIMain` | AJAX: segment toggle, tap/gesture simulation, color change |

@@ -13,6 +13,7 @@ Configuration and usage guide for the TX Ultimate custom firmware.
 - [Touch Zones](#touch-zones)
 - [Multi-Touch](#multi-touch)
 - [Swipes](#swipes)
+- [HA Dimmer Blueprints](#ha-dimmer-blueprints)
 - [LED Segments](#led-segments)
 - [Animations](#animations)
 - [Home Assistant Integration](#home-assistant-integration)
@@ -54,6 +55,7 @@ Navigation is available on every page:
 | **Touch Zones** | Define touch zones — which channels they cover, tap sequences, hold actions |
 | **Multi-Touch** | Configure single, double, triple … multi-touch taps |
 | **Swipes** | Configure swipe up and swipe down relay actions |
+| **HA Dimmer Blueprints** | Import Home Assistant dimmer automations for swipes, taps, holds and multi-touch |
 | **Animations** | Create and manage named animation presets |
 | **LED Segments** | Define LED groups with colors, animations, and relay links |
 
@@ -223,24 +225,42 @@ Fires when a finger slides up or down across the panel. Configure relay On, Off,
 
 The `SWIPE_UP` and `SWIPE_DOWN` events also tell Home Assistant where the swipe started and stopped, how long it was and how long it took (see [Swipe details](#swipe-details)). Use those to react differently to short and long swipes, or to set a level from the swipe position.
 
-### Home Assistant Dimmer
+---
 
-The **Home Assistant Dimmer** box on the Swipes page sets up swipe dimming for any light in Home Assistant, without writing an automation yourself. Swipe up makes the light brighter, swipe down makes it darker. A longer swipe changes the brightness more, and a faster swipe more again.
+## HA Dimmer Blueprints
 
-The box provides a Home Assistant *blueprint*, a ready-made automation made for this switch. It already contains the switch's MQTT topics, so you only choose which lights it controls.
+The **HA Dimmer Blueprints** page sets up dimming for any light in Home Assistant, without writing an automation yourself. Each box on the page provides a Home Assistant *blueprint*, a ready-made automation made for this switch. It already contains the switch's MQTT topics, so you only choose which lights it controls.
+
+The page has a box for:
+
+- **Swipes:** swipe up brightens, swipe down dims.
+- **Taps**, if any zone has taps. You pick the zone in the automation.
+- **Holds**, if any zone has holds. You pick the zone in the automation.
+- **Multi-Touch**, if it has taps.
+
+### Importing a blueprint
 
 **Import (recommended):**
 
 1. Click **Import Blueprint** in the box. This opens My Home Assistant, which asks for your Home Assistant address the first time.
 2. Confirm the import in Home Assistant.
-3. Go to **Settings → Automations & scenes → Blueprints**, select the "*{switch name}* swipe dimmer" blueprint and create an automation from it.
+3. Go to **Settings → Automations & scenes → Blueprints**, select the blueprint, for example "*{switch name}* swipe dimmer", and create an automation from it.
 4. Choose the lights, light groups or areas to dim, and save.
 
 The import button only appears when the switch has an IP address, and Home Assistant must be able to reach the switch at that address.
 
 **Download:** if the import fails, for example because Home Assistant cannot reach the switch or the switch has a web password, click **Download blueprint**. Copy the file to `config/blueprints/automation/` in Home Assistant, reload automations, and continue with step 3.
 
-**Settings** in the automation:
+Good to know:
+
+- A blueprint is made from the switch's settings when Home Assistant imports it. Import it again after changing the switch's MQTT topic, or the zone's taps, holds, **Fire Immediately** marks or **Event Mode**, and update the automation.
+- The Taps and Holds blueprints list the zones that existed when you imported them. After adding or renaming a zone, import the blueprint again to pick it.
+- Every switch has its own blueprints. Import them once per switch you want to dim with.
+- Dimming down to 0% switches the light off. Dim up to switch it on again.
+
+### Swipe dimmer
+
+Swipe up makes the light brighter, swipe down makes it darker. A longer swipe changes the brightness more, and a faster swipe more again.
 
 | Setting | Default | What it does |
 |---|---|---|
@@ -251,14 +271,29 @@ The import button only appears when the switch has an IP address, and Home Assis
 | Fastest speed multiplier | 3 | Largest multiplier for fast swipes |
 | Transition | 0.3 s | How smoothly the brightness changes |
 
-With the defaults, a quick full-panel swipe changes the brightness by up to 100%, and a slow half-panel swipe by about 12%. Every swipe changes it by at least 1%.
+With the defaults, a quick full-panel swipe changes the brightness by up to 100%, and a slow half-panel swipe by about 12%. Every swipe changes it by at least 1%. The swipe speed is measured from the moment your finger touches the panel, so resting your finger before you move it makes the swipe count as slower.
 
-Good to know:
+### Tap, hold and multi-touch dimmers
 
-- Dimming down to 0% switches the light off. Swipe up to switch it on again.
-- The swipe speed is measured from the moment your finger touches the panel. Resting your finger before you move it makes the swipe count as slower.
-- The blueprint contains the switch's MQTT topic at the time of import. If you change the switch's MQTT topic, import the blueprint again and update the automation.
-- Every switch has its own blueprint. Import it once per switch you want to dim with.
+These use the tap count or hold number. They work in both Event Modes.
+
+| Setting | Default | What it does |
+|---|---|---|
+| Light(s) | — | The lights, light groups or areas to dim |
+| Zone (Taps and Holds) | first zone | The zone whose taps or holds dim the lights. Create one automation per zone. |
+| Mode | Step | **Step** changes the brightness from where it is now. **Levels** sets a fixed brightness for each count. |
+| Direction (Step) | Brighter | **Brighter** or **Darker** |
+| Step % (Step) | 10 | Brightness change per step |
+| Brightness levels % (Levels) | empty | One level per count, comma separated. `0` switches the light off. Counts beyond the list use the last level. Empty spaces the levels evenly over the zone's taps or holds, for example 33, 67 and 100 for three taps. |
+| Transition | 0.3 s | How smoothly the brightness changes |
+
+**Step** is the dimmer for holds. Add holds at, for example, 500, 1000, 1500 … 4500 ms and mark them **Fire Immediately**. The light then steps up or down by 10% every half second while you hold, starting from where it is, and stops when you let go. The panel's own hold ends a press after 5 seconds, which allows up to 10 steps per press.
+
+Taps work the same way: mark Tap 1 to Tap 3 **Fire Immediately**, and each tap steps once. Without the marks, the final count steps that many times at once: a triple tap steps 3 times when the tap window ends. The blueprint is made from the marks, so it steps correctly either way.
+
+To dim both ways, make two zones and create two automations from the Holds blueprint: for example, one with the zone on the top half (channels 1–5) and Direction **Brighter**, and one with the zone on the bottom half (6–10) and **Darker**.
+
+**Levels** fits taps used like scenes: one tap for 30%, two for 60%, three for 100% (`30, 60, 100`), or `0, 50, 100` to switch off with a single tap.
 
 ---
 

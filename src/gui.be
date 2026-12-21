@@ -9,6 +9,7 @@ import gui_multi
 import gui_animations
 import gui_main
 import gui_segments
+import gui_blueprints
 
 class GUI : Driver
   var txu
@@ -20,6 +21,7 @@ class GUI : Driver
   var gui_animations
   var gui_main
   var gui_segments
+  var gui_blueprints
 
   def init(txu)
     self.txu = txu
@@ -31,6 +33,7 @@ class GUI : Driver
     self.gui_animations = gui_animations(self.config)
     self.gui_main = gui_main(txu)
     self.gui_segments = gui_segments(self.config)
+    self.gui_blueprints = gui_blueprints(self.config, txu)
 
     tasmota.add_driver(self)
   end
@@ -41,7 +44,7 @@ class GUI : Driver
     webserver.on("/txubasic_save", / -> self.gui_basic.handle_save(), webserver.HTTP_POST)
     webserver.on("/txuswipes", / -> self.gui_swipes.handle_page(), webserver.HTTP_GET)
     webserver.on("/txuswipes_save", / -> self.gui_swipes.handle_save(), webserver.HTTP_POST)
-    webserver.on("/txu_swipe_dimmer.yaml", / -> self.gui_swipes.handle_blueprint(), webserver.HTTP_GET)
+    self.gui_blueprints.register()
     webserver.on("/txuzones", / -> self.gui_zones.handle_page(), webserver.HTTP_GET)
     webserver.on("/txuzones_save", / -> self.gui_zones.handle_save(), webserver.HTTP_POST)
     webserver.on("/txumulti", / -> self.gui_multi.handle_page(), webserver.HTTP_GET)

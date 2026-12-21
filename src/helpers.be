@@ -159,6 +159,7 @@ helpers.render_navigation = def (current_page)
     ['txuzones', 'Touch Zones'],
     ['txumulti', 'Multi-Touch'],
     ['txuswipes', 'Swipes'],
+    ['txublueprints', 'HA Dimmer Blueprints'],
     ['txuanimations', 'Animations'],
     ['txusegments', 'LED Segments']
   ]
