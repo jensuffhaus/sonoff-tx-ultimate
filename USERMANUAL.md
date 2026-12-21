@@ -146,6 +146,7 @@ Each zone has:
 - **Name** — used in MQTT event names (spaces become underscores). Keep it short, e.g. `left`, `right`, `top`.
 - **Channels** — comma-separated channel numbers (1–10). Any tap on these channels contributes to this zone.
 - **Mode** — checkboxes for **Tap** and/or **Hold**. Both can be enabled on the same zone.
+- **Event Mode** — how the zone's events are named in Home Assistant. **Separate** (default) gives every tap and hold its own event: `TAP_{zone}_1`, `TAP_{zone}_2`, `HOLD_{zone}_1` and so on. **Combined** sends all taps as `TAP_{zone}` and all holds as `HOLD_{zone}`; the `count` attribute says which one it was. Combined lets one automation handle every tap of a zone, for example to set a dimmer level from the count. To combine only the taps or only the holds, use two overlapping zones.
 
 #### Tap configuration
 
@@ -155,6 +156,9 @@ Each tap entry has:
 - **LEDs** — comma-separated LED numbers to light up as feedback when this tap is registered
 - **Color** — the feedback color for those LEDs
 - **On / Off / Toggle** — which relays to control when this tap fires
+- **Fire Immediately** — fire this tap as soon as you make it, instead of when the tap window ends. You can keep tapping: with Tap 1 and Tap 2 both marked, a double tap fires Tap 1 on the first touch and Tap 2 on the second. Taps that are not marked still wait for the window. A tap that fired cannot be taken back, even if a later tap cancels the sequence.
+
+Example: a dimmer that steps up with every tap. Mark Tap 1 to Tap 4 as immediate, set the zone's Event Mode to Combined, and use the `count` attribute in Home Assistant to set 25 %, 50 %, 75 % or 100 %.
 
 #### Hold configuration
 
@@ -165,11 +169,12 @@ Each hold entry has:
 - **Minimum Duration** — how long, in milliseconds, the finger must stay on the panel (100–5000). A hold applies from its minimum up to the next hold's minimum.
 - **LEDs** and **Color** — feedback while you hold: these LEDs light up as soon as this hold is reached, so you can see which hold fires when you let go.
 - **On / Off / Toggle** — which relays to control when this hold fires.
+- **Fire Immediately** — fire this hold as soon as its minimum is reached, without waiting for you to let go. Keep holding to reach the next hold; if it is marked too, it fires when reached, otherwise when you let go. A hold that fired does not fire again when you let go.
 
 How a press is decided:
 
 - A press shorter than the shortest hold on that channel counts as a tap. Channels without holds treat every press under 5 seconds as a tap.
-- A longer press fires when you lift your finger, using the hold with the highest minimum that the press reached.
+- A longer press fires when you lift your finger, using the hold with the highest minimum that the press reached. Holds marked **Fire Immediately** fire earlier, when they are reached.
 - The panel itself reports a hold after 5 seconds, while your finger is still down. This fires the hold with the highest minimum, without waiting for you to lift your finger. Holds of 5 seconds or more can therefore not be told apart.
 
 Example: Hold 1 with minimum 800 ms and Hold 2 with minimum 3000 ms. A 1.5 s press fires `HOLD_{zone}_1`, a 3.5 s press fires `HOLD_{zone}_2`, and a press of 5 s or more also fires `HOLD_{zone}_2`.
@@ -200,11 +205,11 @@ Tap and hold actions use zone edits immediately, including new feedback LEDs, an
 
 ## Multi-Touch
 
-A multi-touch is two or more fingers touching the panel at the same time, anywhere on the panel. Multi-touch has its own page and works like a tap zone: add one tap entry per count with **+ Add Tap**. Tap 1 is a single multi-touch, tap 2 a double multi-touch, and so on. Each tap entry has **LEDs** and **Color** for feedback, and **On / Off / Toggle** relay actions.
+A multi-touch is two or more fingers touching the panel at the same time, anywhere on the panel. Multi-touch has its own page and works like a tap zone: add one tap entry per count with **+ Add Tap**. Tap 1 is a single multi-touch, tap 2 a double multi-touch, and so on. Each tap entry has **LEDs** and **Color** for feedback, **On / Off / Toggle** relay actions, and **Fire Immediately**, which works as on the Touch Zones page.
 
 Multi-touch taps use the **Tap Window**, **Max Tap Behavior** and **Tap LED Feedback** settings from **Basic Settings**. A single multi-touch fires straight away only when it is the only entry and Max Tap Behavior is a Fire mode; otherwise it waits one tap window for a possible second multi-touch. Mixing normal taps and multi-touches in one sequence cancels it.
 
-The events are `MULTI_1`, `MULTI_2` and so on.
+The events are `MULTI_1`, `MULTI_2` and so on. With **Event Mode** set to **Combined**, every multi-touch sends `MULTI`, and the `count` attribute says which one it was.
 
 ---
 
@@ -329,7 +334,31 @@ When the device boots and MQTT connects, it automatically publishes Home Assista
 - `event.{device_name}_multi_2` — double multi-touch
 - `event.{device_name}_swipe_up` / `event.{device_name}_swipe_down`
 
+With **Event Mode** set to **Combined**, a zone has one `event.{device_name}_tap_{zone_name}` and one `event.{device_name}_hold_{zone_name}` entity instead, and multi-touch one `event.{device_name}_multi` entity.
+
 Each event entity fires with `event_type: fired`. Use them in HA automations under **Device → Trigger**.
+
+#### Tap, hold and multi-touch details
+
+| Attribute | Meaning |
+|---|---|
+| `count` | The tap count (1 = single tap) or hold number (1 = shortest hold). Sent in both event modes. |
+| `min_ms` | Holds only: the hold's minimum duration in milliseconds |
+| `duration` | Holds only: how long the finger was down in milliseconds; 5000 when the panel's own 5 second hold fired |
+
+Example: set a light's brightness from the tap count on a Combined zone.
+
+```yaml
+triggers:
+  - trigger: state
+    entity_id: event.{device_name}_tap_{zone_name}
+actions:
+  - action: light.turn_on
+    target:
+      entity_id: light.living_room
+    data:
+      brightness_pct: "{{ trigger.to_state.attributes.count * 25 }}"
+```
 
 #### Swipe details
 

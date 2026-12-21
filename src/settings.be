@@ -19,6 +19,7 @@ class Settings
   var power_relays
   var segments
   var multi_taps
+  var multi_event_mode
   var swipe_up_on_relays
   var swipe_up_off_relays
   var swipe_up_toggle_relays
@@ -108,6 +109,7 @@ class Settings
           'toggle': multi.find('toggle_relays', [])
         }]
       end
+      self.multi_event_mode = multi.find('event_mode', 'separate')
 
       var swipe_up = config.find('swipe_up', {})
       self.swipe_up_on_relays = swipe_up.find('on_relays', [])
@@ -143,6 +145,7 @@ class Settings
     self.segments = []
     self.zones = []
     self.multi_taps = []
+    self.multi_event_mode = 'separate'
     self.swipe_up_on_relays = []
     self.swipe_up_off_relays = []
     self.swipe_up_toggle_relays = []
@@ -165,7 +168,8 @@ class Settings
       'power_relays': self.power_relays,
       'segments': self.segments,
       'multi': {
-        'taps': self.multi_taps
+        'taps': self.multi_taps,
+        'event_mode': self.multi_event_mode
       },
       'swipe_up': {
         'on_relays': self.swipe_up_on_relays,

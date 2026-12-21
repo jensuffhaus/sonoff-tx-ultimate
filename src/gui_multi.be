@@ -35,18 +35,28 @@ class GUIMulti
 
     webserver.content_send("<form method='post' action='txumulti_save'>")
 
+    var combined = self.config.multi_event_mode == 'combined'
+    webserver.content_send("<fieldset><legend><b>&nbsp;Settings&nbsp;</b></legend>")
+    webserver.content_send("<p><b>Event Mode:</b><br><select name='multi_event_mode'>")
+    webserver.content_send("<option value='separate'" + (combined ? "" : " selected") + ">Separate (MULTI_1, MULTI_2, ...)</option>")
+    webserver.content_send("<option value='combined'" + (combined ? " selected" : "") + ">Combined (MULTI, count attribute)</option>")
+    webserver.content_send("</select></p>")
+    webserver.content_send("</fieldset>")
+
     var multi_taps = self.config.multi_taps
     for ti:0..size(multi_taps)-1
       var tap = multi_taps[ti]
       var tap_leds = helpers.join_list(tap.find('leds', []))
       var tap_color = tap.find('color', '#080800')
 
-      webserver.content_send(ti > 0 ? f"<br><fieldset id='multi_tap_{ti}'>" : f"<fieldset id='multi_tap_{ti}'>")
+      webserver.content_send(f"<br><fieldset id='multi_tap_{ti}'>")
       webserver.content_send(f"<legend><b>&nbsp;Tap {ti+1}&nbsp;</b></legend>")
       webserver.content_send(f"<p><b>LEDs:</b><br><input type='text' name='multi_tap_{ti}_leds' value='{tap_leds}' placeholder='1,2,3'></p>")
       webserver.content_send("<p><b>Color:</b><br>")
       webserver.content_send(f"<input type='color' id='mt{ti}_cpicker' value='{tap_color}' style='width:60px;height:30px;vertical-align:middle;' oninput=\"document.getElementById('mt{ti}_ctext').value=this.value\"> ")
       webserver.content_send(f"<input type='text' id='mt{ti}_ctext' name='multi_tap_{ti}_color' value='{tap_color}' style='width:100px;' placeholder='#rrggbb' oninput=\"document.getElementById('mt{ti}_cpicker').value=this.value\"></p>")
+      var tap_imm = tap.find('immediate', false) ? " checked" : ""
+      webserver.content_send(f"<p><label title='Fires as soon as this tap is made. The sequence continues until the tap window ends.'><input type='checkbox' name='multi_tap_{ti}_immediate' value='1'{tap_imm}> Fire Immediately</label></p>")
 
       for action : [['on', 'On'], ['off', 'Off'], ['toggle', 'Toggle']]
         var selected = tap.find(action[0], [])
@@ -97,6 +107,7 @@ class GUIMulti
     webserver.content_send("html+='<p><b>Color:</b><br>';")
     webserver.content_send("html+='<input type=\"color\" id=\"'+pid+'_cpicker\" value=\"#080800\" style=\"width:60px;height:30px;vertical-align:middle;\" oninput=\"document.getElementById(\\''+pid+'_ctext\\').value=this.value\"> ';")
     webserver.content_send("html+='<input type=\"text\" id=\"'+pid+'_ctext\" name=\"'+p+'_color\" value=\"#080800\" style=\"width:100px;\" placeholder=\"#rrggbb\" oninput=\"document.getElementById(\\''+pid+'_cpicker\\').value=this.value\"></p>';")
+    webserver.content_send("html+='<p><label title=\"Fires as soon as this tap is made. The sequence continues until the tap window ends.\"><input type=\"checkbox\" name=\"'+p+'_immediate\" value=\"1\"> Fire Immediately</label></p>';")
     webserver.content_send("var acts=[['on','On'],['off','Off'],['toggle','Toggle']];")
     webserver.content_send("for(var a=0;a<acts.length;a++){")
     webserver.content_send("html+='<p><b>'+acts[a][1]+':</b><br>';")
@@ -105,7 +116,7 @@ class GUIMulti
     webserver.content_send("}")
     webserver.content_send("html+='<p><button type=\"button\" onclick=\"removeMultiTap('+tc+');\" class=\"bred\">Remove Tap</button></p>';")
     webserver.content_send("fs.innerHTML=html;")
-    webserver.content_send("if(tc>0){var br=document.createElement('br');addBtn.parentElement.insertBefore(br,addBtn);}")
+    webserver.content_send("var br=document.createElement('br');addBtn.parentElement.insertBefore(br,addBtn);")
     webserver.content_send("addBtn.parentElement.insertBefore(fs,addBtn);")
     webserver.content_send("multiTapCount=tc+1;")
     webserver.content_send("}")
@@ -147,12 +158,14 @@ class GUIMulti
         multi_taps.push({
           'leds': (leds_arg != "") ? helpers.parse_int_list(leds_arg) : [],
           'color': (color && color != "") ? color : '#080800',
+          'immediate': webserver.has_arg(f"multi_tap_{ti}_immediate"),
           'on': helpers.get_checkbox_values(f"multi_tap_{ti}_on", arg_count),
           'off': helpers.get_checkbox_values(f"multi_tap_{ti}_off", arg_count),
           'toggle': helpers.get_checkbox_values(f"multi_tap_{ti}_toggle", arg_count)
         })
       end
       self.config.multi_taps = multi_taps
+      self.config.multi_event_mode = (webserver.arg("multi_event_mode") == 'combined') ? 'combined' : 'separate'
 
       if self.config.save()
         self.config.reload()

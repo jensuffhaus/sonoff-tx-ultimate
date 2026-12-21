@@ -289,16 +289,18 @@ class TXUltimate : Driver
   end
 
   def _do_release(channel, duration)
-    self._end_press()
     var mins = self._hold_minimums(channel)
     if duration != nil && size(mins) > 0 && duration >= mins[0]
       self._do_hold(channel, duration)
       return
     end
+    self._end_press()
     self._track_tap(channel)
   end
 
   def _do_hold(channel, duration)
+    # The hold level the feedback reached; its immediate holds have fired already
+    var active_ms = self.hold_active_ms
     self._end_press()
     # Taps before the hold fire first; nothing happens if the hold feedback already did this
     self._complete_tap_sequence()
@@ -313,6 +315,27 @@ class TXUltimate : Driver
       return
     end
 
+    # The level this press reached: the highest hold minimum on the channel up to duration
+    var level_ms = nil
+    for min_ms : self._hold_minimums(channel)
+      if min_ms <= duration
+        level_ms = min_ms
+      end
+    end
+    var to_fire = []
+    for match : matches
+      if !(level_ms == active_ms && match[1].find('immediate', false))
+        to_fire.push(match)
+      end
+    end
+    self._fire_holds(to_fire, duration)
+  end
+
+  # Relay actions and events for hold matches ([zone, hold, count])
+  def _fire_holds(matches, duration)
+    if size(matches) == 0
+      return
+    end
     self._do_buzzer()
     var setoption114 = tasmota.get_option(114)
 
@@ -325,7 +348,12 @@ class TXUltimate : Driver
           hold.find('toggle', [])
         )
       end
-      self._send_event(self._event_name_hold(match[0], match[2]))
+      var data = {
+        'count': match[2],
+        'min_ms': hold.find('min_ms', self.HARDWARE_HOLD_MS),
+        'duration': duration
+      }
+      self._send_event(self._event_name_hold(match[0], match[2]), data)
     end
   end
 
@@ -459,12 +487,18 @@ class TXUltimate : Driver
     if size(matches) > 1 && self.config.multi_zone_behavior == 'cancel'
       return  # ambiguous: nothing would fire, so nothing is shown
     end
+    var immediate = []
     for match : matches
       var leds = match[1].find('leds', [])
       if size(leds) > 0
         self.renderer.set_layer(self.layer_tap, leds, match[1].find('color', '#080800'))
       end
+      if match[1].find('immediate', false)
+        immediate.push(match)
+      end
     end
+    # Holds marked immediate fire now; _do_hold skips them when the press ends at this level
+    self._fire_holds(immediate, duration)
   end
 
   # The open press ended (release, hold, multi-touch or swipe): clear its hold LEDs
@@ -504,6 +538,11 @@ class TXUltimate : Driver
     # Update LED feedback for current contending zones
     self._update_tap_leds()
 
+    # Taps marked immediate fire now; the sequence stays open
+    if !self._tap_ambiguous()
+      self._fire_tap_sequence(true)
+    end
+
     # Check if we have hit or exceeded the effective maximum for the contending set
     var eff_max = self._effective_max_taps(self.contending_zones)
 
@@ -513,13 +552,13 @@ class TXUltimate : Driver
       var behavior = self.config.max_tap_behavior
 
       if behavior == 'fire-restart'
-        self._fire_tap_sequence()
+        self._fire_tap_sequence(false)
         self.tap_count = 0
         self.sequential_tap_channels = []
         self.contending_zones = []
         self._update_tap_leds()
       elif behavior == 'fire-cooldown'
-        self._fire_tap_sequence()
+        self._fire_tap_sequence(false)
         self.tap_cooldown = true
       end
       # cancel-cooldown / cancel-restart: fall through, timeout fires the action naturally
@@ -593,7 +632,7 @@ class TXUltimate : Driver
   # A cooldown just ends; with no taps pending nothing fires.
   def _complete_tap_sequence()
     if !self.tap_cooldown && self.tap_count > 0
-      if !self._fire_tap_sequence()
+      if !self._fire_tap_sequence(false)
         self._play_cancel_animation()
       end
     end
@@ -636,7 +675,10 @@ class TXUltimate : Driver
     return matches
   end
 
-  def _fire_tap_sequence()
+  # immediate: true fires only the matching taps marked immediate (during the sequence),
+  # false only the others (when it ends), so no tap fires twice. Returns whether any tap
+  # matched, fired now or earlier.
+  def _fire_tap_sequence(immediate)
     if self.tap_count == 0 || size(self.contending_zones) == 0
       return false
     end
@@ -646,11 +688,19 @@ class TXUltimate : Driver
       return false
     end
 
-    self._do_buzzer()
-    var setoption114 = tasmota.get_option(114)
     var matches = self._tap_matches()
-
+    var to_fire = []
     for match : matches
+      if match[1].find('immediate', false) == immediate
+        to_fire.push(match)
+      end
+    end
+    if size(to_fire) > 0
+      self._do_buzzer()
+    end
+    var setoption114 = tasmota.get_option(114)
+
+    for match : to_fire
       var zone = match[0]
       var tap_config = match[1]
       if !setoption114
@@ -661,10 +711,11 @@ class TXUltimate : Driver
         )
       end
 
+      var data = {'count': self.tap_count}
       if zone.find('multi', false)
-        self._send_event(self._event_name_multi(self.tap_count))
+        self._send_event(self._event_name_multi(self.tap_count), data)
       else
-        self._send_event(self._event_name_tap(zone, self.tap_count))
+        self._send_event(self._event_name_tap(zone, self.tap_count), data)
       end
     end
 
@@ -1272,19 +1323,37 @@ class TXUltimate : Driver
     end
     event_names.push(self._event_name_swipe_up())
     event_names.push(self._event_name_swipe_down())
-    return event_names
+
+    # Combined event mode gives every count the same name
+    var unique = []
+    for name : event_names
+      if !helpers.contains(unique, name)
+        unique.push(name)
+      end
+    end
+    return unique
   end
 
+  # 'combined' event mode: one event per zone, the count attribute tells the taps apart
   def _event_name_tap(zone, count)
+    if zone.find('event_mode', 'separate') == 'combined'
+      return helpers.sanitize_topic(f"TAP_{zone['name']}")
+    end
     return helpers.sanitize_topic(f"TAP_{zone['name']}_{count}")
   end
 
   # count: position in the zone's holds, which are sorted by min_ms (1 = shortest)
   def _event_name_hold(zone, count)
+    if zone.find('event_mode', 'separate') == 'combined'
+      return helpers.sanitize_topic(f"HOLD_{zone['name']}")
+    end
     return helpers.sanitize_topic(f"HOLD_{zone['name']}_{count}")
   end
 
   def _event_name_multi(count)
+    if self.config.multi_event_mode == 'combined'
+      return "MULTI"
+    end
     return f"MULTI_{count}"
   end
 

@@ -9,6 +9,9 @@
 ### New
 
 - **LED feedback while holding.** Each hold has its own LEDs and colour. They light up as soon as the hold is reached, so you can see which hold fires when you let go. With several hold levels, Tap LED Feedback decides whether the next level replaces or adds to the LEDs.
+- **Event details.** Tap, hold and multi-touch events send their number as a `count` attribute. Holds also send `min_ms` and the press `duration`.
+- **Fire Immediately.** Taps, multi-touch taps and holds can fire straight away instead of at the end. A marked tap fires as soon as it is made, and the sequence continues until the tap window ends. A marked hold fires as soon as its minimum is reached, while the finger is still down; the press ends when you let go.
+- **Event Mode.** Each zone, and multi-touch, can send its events as **Separate** (default, `TAP_{zone}_1`, `TAP_{zone}_2` ...) or **Combined** (one `TAP_{zone}`, `HOLD_{zone}` or `MULTI` event, told apart by `count`). Combined lets one Home Assistant automation handle all taps of a zone, for example to set a dimmer level.
 
 ### Improved
 

@@ -154,7 +154,8 @@ The central hub. Implements the Tasmota `Driver` interface and orchestrates ever
 |---|---|
 | `_do_press(channel)` | Finger landed: stop the tap window so it cannot expire while the finger is down |
 | `_do_release(channel, duration)` | Press released: hold if it reached the channel's shortest hold, otherwise a tap |
-| `_do_hold(channel, duration)` | Fire the matching hold of each zone on the channel |
+| `_do_hold(channel, duration)` | Fire the matching hold of each zone on the channel, except immediate holds that already fired |
+| `_fire_holds(matches, duration)` | Relay actions and MQTT events for hold matches |
 | `_hold_minimums(channel)`, `_hold_matches(channel, duration)` | Hold thresholds on a channel; holds that would fire for a duration, per `multi_zone_behavior` |
 | `_update_hold_feedback()` | Called every 50 ms: shows the LEDs of the hold that would fire if the finger were released now |
 | `_end_press()` | The open press ended: clear its hold LEDs and press state |
@@ -167,7 +168,7 @@ The central hub. Implements the Tasmota `Driver` interface and orchestrates ever
 | `_arm_tap_timer()` | (Re)start the tap window using the native Tasmota timer `txu_tap` |
 | `_complete_tap_sequence()` | End the sequence: fire the counted taps (or play the cancel animation), then reset. Runs when the tap window expires and when a hold starts |
 | `_tap_ambiguous()`, `_tap_matches()` | Taps that would fire now, per `multi_zone_behavior`; used for firing and LED feedback |
-| `_fire_tap_sequence()` | Apply `multi_zone_behavior` to the contending zones, fire their tap at the current count (relay actions + MQTT event); returns whether any fired |
+| `_fire_tap_sequence(immediate)` | Apply `multi_zone_behavior` to the contending zones, fire their tap at the current count (relay actions + MQTT event), either only the taps marked immediate or only the others; returns whether any tap matched |
 | `_cancel_tap_sequence(enter_cooldown)` | Reset tap state, optionally enter cooldown |
 | `_update_tap_leds()` | Update tap layer with what would fire now (replace or accumulate based on setting) |
 | `_tap_led_mask()`, `_rebuild_tap_layer()` | Tap layer mask from all tap and hold LEDs; rebuilt after saving zones or multi-touch |
@@ -382,6 +383,7 @@ All settings live in `txultimate.json` on the device filesystem. The file is exc
   "channels": [1, 2, 3, 4, 5],
   "tap_enabled": true,
   "hold_enabled": false,
+  "event_mode": "separate",
   "taps": [
     {
       "leds": [8, 17],
@@ -399,9 +401,10 @@ All settings live in `txultimate.json` on the device filesystem. The file is exc
 ```
 
 - `channels` — hardware touch channels (1–10) that contribute to this zone
+- `event_mode` — `separate` (default): one event per tap and hold, `TAP_{zone}_1`, `HOLD_{zone}_1` and so on. `combined`: one `TAP_{zone}` and one `HOLD_{zone}` event, told apart by the `count` attribute
 - `taps` — sequential tap configs; index 0 = single tap, index 1 = double tap, etc.
-- Each tap has `leds` (LED feedback), `color`, and `on`/`off`/`toggle` relay lists
-- `holds` — long-press configs for any channel in this zone, used when `hold_enabled` is true. Each hold has `min_ms` (100–5000), `leds` and `color` for feedback while holding, and `on`/`off`/`toggle` relay lists. A hold applies from its `min_ms` up to the next hold's `min_ms`.
+- Each tap has `leds` (LED feedback), `color`, and `on`/`off`/`toggle` relay lists. Optional `immediate: true` fires the tap as soon as its count is reached, without ending the sequence.
+- `holds` — long-press configs for any channel in this zone, used when `hold_enabled` is true. Each hold has `min_ms` (100–5000), `leds` and `color` for feedback while holding, and `on`/`off`/`toggle` relay lists. A hold applies from its `min_ms` up to the next hold's `min_ms`. Optional `immediate: true` fires the hold as soon as its `min_ms` is reached, while the finger is still down.
 - Holds are kept sorted by `min_ms` (on load and on save), and a hold's position is its number in the event name: `HOLD_{zone}_1` is the shortest. A v2.0 `name` key is dropped on load.
 - An old single `hold` block is converted on load into one hold with `min_ms: 5000`, which only the hardware hold reaches, so it fires as before. The new format is written on the next save.
 
@@ -452,6 +455,8 @@ On each tap:
 
   if contending is empty → cancel immediately
 
+  unless ambiguous: fire the matching taps marked immediate at this depth
+
   eff_max = max(len(zone.taps) for zone in contending)
 
   if tap_count == eff_max:
@@ -462,9 +467,11 @@ On each tap:
 
 On timeout:
   apply multi_zone_behavior to contending set
-  fire all matching zones at current tap depth
+  fire all matching zones at current tap depth, except taps marked immediate
   if none match → cancel animation
 ```
+
+`_fire_tap_sequence(immediate)` fires either the matching taps marked `immediate` (`true`, called from `_track_tap` after each tap) or the others (`false`, when the sequence ends or reaches `eff_max` in a fire mode). The matches only change with a new tap, so an immediate tap fires once, when its count is reached, and is skipped when the sequence ends at that count. Taps that fired immediately stay fired when the sequence is later cancelled.
 
 ### LED feedback
 
@@ -478,6 +485,9 @@ On timeout:
 
 1. When the first hold minimum is reached, `_complete_tap_sequence()` fires any pending taps, so a tap sequence followed by a hold runs both: taps first, then the hold.
 2. It shows the LEDs of `_hold_matches()` for that minimum, following `multi_zone_behavior` like taps (nothing while ambiguous under `cancel`). `tap_led_mode` applies too: `replace` shows only the current hold level, `accumulate` keeps the lower levels lit.
+3. It fires the matching holds marked `immediate` through `_fire_holds()`, with the press duration so far.
+
+When the press ends, `_do_hold()` compares the level it ended at with `hold_active_ms`, the last level the feedback handled. If they are the same, the immediate holds of that level have fired and are skipped. Otherwise (a release within 50 ms of reaching a new level) they fire with the rest.
 
 Before the first minimum nothing changes, so any tap LEDs stay. Every handler that ends a press (release, hardware hold, multi-touch, swipe) calls `_end_press()`, which clears the hold LEDs. `_do_hold()` also calls `_complete_tap_sequence()`, which covers holds the 50 ms check did not catch, for example the hardware hold on a channel without holds. A slow swipe can show hold LEDs for a moment, because the touch controller reports nothing while the finger moves; the swipe frame clears them.
 
@@ -488,7 +498,7 @@ A hold is triggered in one of two ways, and both are handled the same:
 - **Release:** the tap callback goes to `_do_release(channel, duration)`. It finds the smallest `min_ms` among the holds of hold-enabled zones containing the channel. If the press lasted at least that long, it calls `_do_hold(channel, duration)`; otherwise, or if the duration is unknown, it calls `_track_tap(channel)`. Zones without holds therefore keep treating every press under 5 s as a tap.
 - **Hardware hold:** the touch controller sends its own hold 5 s after landing, with no release. It calls `_do_hold(channel, HARDWARE_HOLD_MS)` (5000).
 
-`_do_hold(channel, duration)` cancels any open tap sequence. For each hold-enabled zone containing the channel, it picks the hold with the highest `min_ms` that is not above `duration`. It then applies `multi_zone_behavior` to the zones with a matching hold, and fires their relay actions and MQTT events. With `best-match`, only the matches with the highest `min_ms`, then the fewest zone channels, remain.
+`_do_hold(channel, duration)` first completes any open tap sequence. For each hold-enabled zone containing the channel, it picks the hold with the highest `min_ms` that is not above `duration`. It then applies `multi_zone_behavior` to the zones with a matching hold, and fires their relay actions and MQTT events, skipping immediate holds that already fired. With `best-match`, only the matches with the highest `min_ms`, then the fewest zone channels, remain.
 
 ### Multi-touch
 
@@ -499,9 +509,12 @@ The touch controller reports multi-touch as code `0B` (11), in the same range as
   "taps": [
     {"leds": [], "color": "#080800", "on": [], "off": [], "toggle": [5]},
     {"leds": [], "color": "#080800", "on": [], "off": [1, 2, 3, 4], "toggle": []}
-  ]
+  ],
+  "event_mode": "separate"
 }
 ```
+
+`event_mode` works like a zone's: `separate` sends `MULTI_1`, `MULTI_2` and so on, `combined` sends `MULTI` with a `count` attribute.
 
 A v1 `multi` block (`on_relays`, `off_relays`, `toggle_relays`) is converted on load into tap 1, so `MULTI_1` replaces the old `MULTI` event.
 
@@ -556,9 +569,16 @@ Each touch event is published as a separate MQTT event entity via HA MQTT discov
 
 - **Discovery topic:** `homeassistant/event/{device_topic}/{event_name}/config`
 - **State topic:** `txu/{device_topic}/event/{event_name}`
-- **Payload:** `{"event_type": "fired"}`, plus swipe details for swipe events (not retained)
+- **Payload:** `{"event_type": "fired"}` plus event details (not retained)
 
-Event names are built from zone config: `TAP_{zone_name}_{depth}`, `HOLD_{zone_name}_{number}` (holds numbered by minimum duration, shortest first), plus `MULTI_{depth}`, `SWIPE_UP`, `SWIPE_DOWN`. Spaces in names become underscores.
+Event names are built from zone config: `TAP_{zone_name}_{depth}`, `HOLD_{zone_name}_{number}` (holds numbered by minimum duration, shortest first), plus `MULTI_{depth}`, `SWIPE_UP`, `SWIPE_DOWN`. Spaces in names become underscores. With `event_mode: "combined"` on a zone, its taps all send `TAP_{zone_name}` and its holds `HOLD_{zone_name}`; `multi.event_mode` does the same for `MULTI`. Discovery then publishes one entity per name, and the `count` attribute tells the events apart.
+
+Tap, hold and multi-touch events add their number as `count`. Holds also add their `min_ms` and the press `duration` (5000 for the hardware hold):
+
+```json
+{"event_type": "fired", "count": 2}
+{"event_type": "fired", "count": 1, "min_ms": 800, "duration": 1240}
+```
 
 Swipe events add the swipe details, which HA exposes as attributes of the event entity:
 

@@ -67,6 +67,12 @@ class GUIZones
       webserver.content_send(f"<label><input type='checkbox' id='zone_{zi}_tap_enabled' name='zone_{zi}_tap_enabled' value='1' onchange='toggleZoneModes({zi});'{tap_chk}> Tap</label>&nbsp;&nbsp;")
       webserver.content_send(f"<label><input type='checkbox' id='zone_{zi}_hold_enabled' name='zone_{zi}_hold_enabled' value='1' onchange='toggleZoneModes({zi});'{hold_chk}> Hold</label></p>")
 
+      var combined = zone.find('event_mode', 'separate') == 'combined'
+      webserver.content_send(f"<p><b>Event Mode:</b><br><select name='zone_{zi}_event_mode'>")
+      webserver.content_send("<option value='separate'" + (combined ? "" : " selected") + ">Separate (TAP_name_1, TAP_name_2, ...)</option>")
+      webserver.content_send("<option value='combined'" + (combined ? " selected" : "") + ">Combined (TAP_name, count attribute)</option>")
+      webserver.content_send("</select></p>")
+
       # Tap section (show/hide based on tap_enabled)
       var tap_display = tap_enabled ? "" : " style='display:none;'"
       webserver.content_send(f"<div id='zone_{zi}_tap_section'{tap_display}>")
@@ -89,6 +95,8 @@ class GUIZones
         webserver.content_send(f"<p><b>Color:</b><br>")
         webserver.content_send(f"<input type='color' id='z{zi}t{ti}_cpicker' value='{tap_color}' style='width:60px;height:30px;vertical-align:middle;' oninput=\"document.getElementById('z{zi}t{ti}_ctext').value=this.value\"> ")
         webserver.content_send(f"<input type='text' id='z{zi}t{ti}_ctext' name='zone_{zi}_tap_{ti}_color' value='{tap_color}' style='width:100px;' placeholder='#rrggbb' oninput=\"document.getElementById('z{zi}t{ti}_cpicker').value=this.value\"></p>")
+        var tap_imm = tap.find('immediate', false) ? " checked" : ""
+        webserver.content_send(f"<p><label title='Fires as soon as this tap is made. The sequence continues until the tap window ends.'><input type='checkbox' name='zone_{zi}_tap_{ti}_immediate' value='1'{tap_imm}> Fire Immediately</label></p>")
 
         webserver.content_send("<p><b>On:</b><br>")
         for r:1..relay_count
@@ -138,6 +146,8 @@ class GUIZones
         webserver.content_send(f"<p><b>Color:</b><br>")
         webserver.content_send(f"<input type='color' id='z{zi}h{hi}_cpicker' value='{hold_color}' style='width:60px;height:30px;vertical-align:middle;' oninput=\"document.getElementById('z{zi}h{hi}_ctext').value=this.value\"> ")
         webserver.content_send(f"<input type='text' id='z{zi}h{hi}_ctext' name='zone_{zi}_hold_{hi}_color' value='{hold_color}' style='width:100px;' placeholder='#rrggbb' oninput=\"document.getElementById('z{zi}h{hi}_cpicker').value=this.value\"></p>")
+        var hold_imm = hold.find('immediate', false) ? " checked" : ""
+        webserver.content_send(f"<p><label title='Fires as soon as the minimum is reached, while still holding. The press ends when you let go.'><input type='checkbox' name='zone_{zi}_hold_{hi}_immediate' value='1'{hold_imm}> Fire Immediately</label></p>")
 
         for action : [['on', 'On'], ['off', 'Off'], ['toggle', 'Toggle']]
           var selected = hold.find(action[0], [])
@@ -248,6 +258,7 @@ class GUIZones
     webserver.content_send("html+='<p><b>Color:</b><br>';")
     webserver.content_send("html+='<input type=\"color\" id=\"'+pid+'_cpicker\" value=\"#080800\" style=\"width:60px;height:30px;vertical-align:middle;\" oninput=\"document.getElementById(\\''+pid+'_ctext\\').value=this.value\"> ';")
     webserver.content_send("html+='<input type=\"text\" id=\"'+pid+'_ctext\" name=\"zone_'+zi+'_tap_'+tc+'_color\" value=\"#080800\" style=\"width:100px;\" placeholder=\"#rrggbb\" oninput=\"document.getElementById(\\''+pid+'_cpicker\\').value=this.value\"></p>';")
+    webserver.content_send("html+='<p><label title=\"Fires as soon as this tap is made. The sequence continues until the tap window ends.\"><input type=\"checkbox\" name=\"zone_'+zi+'_tap_'+tc+'_immediate\" value=\"1\"> Fire Immediately</label></p>';")
     webserver.content_send("html+='<p><b>On:</b><br>';")
     webserver.content_send("for(var r=1;r<=relayCount;r++){html+='<label><input type=\"checkbox\" name=\"zone_'+zi+'_tap_'+tc+'_on\" value=\"'+r+'\">'+r+'</label> ';}")
     webserver.content_send("html+='</p><p><b>Off:</b><br>';")
@@ -277,6 +288,7 @@ class GUIZones
     webserver.content_send("html+='<p><b>Color:</b><br>';")
     webserver.content_send("html+='<input type=\"color\" id=\"'+pid+'_cpicker\" value=\"#080800\" style=\"width:60px;height:30px;vertical-align:middle;\" oninput=\"document.getElementById(\\''+pid+'_ctext\\').value=this.value\"> ';")
     webserver.content_send("html+='<input type=\"text\" id=\"'+pid+'_ctext\" name=\"'+p+'_color\" value=\"#080800\" style=\"width:100px;\" placeholder=\"#rrggbb\" oninput=\"document.getElementById(\\''+pid+'_cpicker\\').value=this.value\"></p>';")
+    webserver.content_send("html+='<p><label title=\"Fires as soon as the minimum is reached, while still holding. The press ends when you let go.\"><input type=\"checkbox\" name=\"'+p+'_immediate\" value=\"1\"> Fire Immediately</label></p>';")
     webserver.content_send("var acts=[['on','On'],['off','Off'],['toggle','Toggle']];")
     webserver.content_send("for(var a=0;a<acts.length;a++){")
     webserver.content_send("html+='<p><b>'+acts[a][1]+':</b><br>';")
@@ -305,6 +317,7 @@ class GUIZones
     webserver.content_send("html+='<p><b>Mode:</b><br>';")
     webserver.content_send("html+='<label><input type=\"checkbox\" id=\"zone_'+zi+'_tap_enabled\" name=\"zone_'+zi+'_tap_enabled\" value=\"1\" onchange=\"toggleZoneModes('+zi+');\"> Tap</label>&nbsp;&nbsp;';")
     webserver.content_send("html+='<label><input type=\"checkbox\" id=\"zone_'+zi+'_hold_enabled\" name=\"zone_'+zi+'_hold_enabled\" value=\"1\" onchange=\"toggleZoneModes('+zi+');\"> Hold</label></p>';")
+    webserver.content_send("html+='<p><b>Event Mode:</b><br><select name=\"zone_'+zi+'_event_mode\"><option value=\"separate\" selected>Separate (TAP_name_1, TAP_name_2, ...)</option><option value=\"combined\">Combined (TAP_name, count attribute)</option></select></p>';")
     webserver.content_send("html+='<div id=\"zone_'+zi+'_tap_section\" style=\"display:none\">';")
     webserver.content_send("html+='<p><button type=\"button\" data-zone=\"'+zi+'\" onclick=\"addTap('+zi+');\">+ Add Tap</button></p>';")
     webserver.content_send("html+='</div>';")
@@ -394,6 +407,7 @@ class GUIZones
               zone_taps.push({
                 'leds': (leds_arg != "") ? helpers.parse_int_list(leds_arg) : [],
                 'color': (color && color != "") ? color : '#080800',
+                'immediate': webserver.has_arg(f"zone_{zi}_tap_{ti}_immediate"),
                 'on': helpers.get_checkbox_values(f"zone_{zi}_tap_{ti}_on", arg_count),
                 'off': helpers.get_checkbox_values(f"zone_{zi}_tap_{ti}_off", arg_count),
                 'toggle': helpers.get_checkbox_values(f"zone_{zi}_tap_{ti}_toggle", arg_count)
@@ -439,6 +453,7 @@ class GUIZones
                   'min_ms': min_ms,
                   'leds': (hold_leds != nil && hold_leds != "") ? helpers.parse_int_list(hold_leds) : [],
                   'color': (hold_color != nil && hold_color != "") ? hold_color : '#080800',
+                  'immediate': webserver.has_arg(f"zone_{zi}_hold_{hi}_immediate"),
                   'on': helpers.get_checkbox_values(f"zone_{zi}_hold_{hi}_on", arg_count),
                   'off': helpers.get_checkbox_values(f"zone_{zi}_hold_{hi}_off", arg_count),
                   'toggle': helpers.get_checkbox_values(f"zone_{zi}_hold_{hi}_toggle", arg_count)
@@ -454,6 +469,7 @@ class GUIZones
             'channels': zone_channels,
             'tap_enabled': tap_enabled,
             'hold_enabled': hold_enabled,
+            'event_mode': (webserver.arg(f"zone_{zi}_event_mode") == 'combined') ? 'combined' : 'separate',
             'taps': zone_taps,
             'holds': zone_holds
           })
