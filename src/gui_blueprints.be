@@ -15,10 +15,10 @@ class GUIBlueprints
     self.txu = txu
   end
 
-  # Called from web_add_handler. Tasmota has 32 route slots shared by all Berry code, so the
-  # blueprints use fixed routes, with the zone as a blueprint input instead of a route each.
+  # Called from web_add_handler; the page itself is served through /txu?p=blueprints.
+  # Tasmota has 32 route slots shared by all Berry code, so the blueprints use fixed routes,
+  # with the zone as a blueprint input instead of a route each.
   def register()
-    webserver.on("/txublueprints", / -> self.handle_page(), webserver.HTTP_GET)
     webserver.on("/txu_swipe_dimmer.yaml", / -> self.handle_swipe(), webserver.HTTP_GET)
     webserver.on("/txu_tap_dimmer.yaml", / -> self.handle_zones('tap'), webserver.HTTP_GET)
     webserver.on("/txu_hold_dimmer.yaml", / -> self.handle_zones('hold'), webserver.HTTP_GET)
@@ -134,7 +134,7 @@ class GUIBlueprints
     l.push('          mode: box')
     l.push('    transition:')
     l.push('      name: Transition (seconds)')
-    l.push('      default: 0.3')
+    l.push('      default: 0.0')
     l.push('      selector:')
     l.push('        number:')
     l.push('          min: 0')
@@ -305,7 +305,7 @@ class GUIBlueprints
     l.push('        text: {}')
     l.push('    transition:')
     l.push('      name: Transition (seconds)')
-    l.push('      default: 0.3')
+    l.push('      default: 0.0')
     l.push('      selector:')
     l.push('        number:')
     l.push('          min: 0')
@@ -402,7 +402,7 @@ class GUIBlueprints
       self._send_box("Multi-Touch", "txu_multi_dimmer.yaml", "Use multi-touches to dim any light in Home Assistant. Step changes the brightness from where it is, Levels sets a brightness per count.", false)
     end
 
-    webserver.content_send(helpers.render_navigation("txublueprints"))
+    webserver.content_send(helpers.render_navigation("blueprints"))
     webserver.content_button(webserver.BUTTON_MAIN)
     webserver.content_stop()
   end

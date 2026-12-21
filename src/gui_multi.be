@@ -33,7 +33,7 @@ class GUIMulti
     # Page title (Tasmota style)
     webserver.content_send("<div style='padding:0px 5px;text-align:center;'><h3><hr>TXU - Multi-Touch<hr></h3></div>")
 
-    webserver.content_send("<form method='post' action='txumulti_save'>")
+    webserver.content_send("<form method='post' action='/txu?p=multi_save'>")
 
     var combined = self.config.multi_event_mode == 'combined'
     webserver.content_send("<fieldset><legend><b>&nbsp;Settings&nbsp;</b></legend>")
@@ -123,7 +123,7 @@ class GUIMulti
     webserver.content_send("</script>")
 
     # Navigation menu
-    webserver.content_send(helpers.render_navigation("txumulti"))
+    webserver.content_send(helpers.render_navigation("multi"))
     webserver.content_button(webserver.BUTTON_MAIN)
     webserver.content_stop()
   end
@@ -171,13 +171,13 @@ class GUIMulti
         self.config.reload()
         self.txu._rebuild_tap_layer()
         self.txu._publish_discovery()
-        webserver.redirect("/txumulti?saved=1")
+        webserver.redirect("/txu?p=multi&saved=1")
         webserver.content_stop()
       else
         webserver.content_start("Save Error")
         webserver.content_send_style()
         webserver.content_send("<p><b>Failed to save!</b></p>")
-        webserver.content_send("<p><form action='/txumulti' method='get'><button>Back</button></form></p>")
+        webserver.content_send("<p><form action='/txu' method='get'><input type='hidden' name='p' value='multi'><button>Back</button></form></p>")
         webserver.content_stop()
       end
 
@@ -185,7 +185,7 @@ class GUIMulti
       webserver.content_start("Error")
       webserver.content_send_style()
       webserver.content_send(f"<p><b>Error:</b> {e} - {m}</p>")
-      webserver.content_send("<p><form action='/txumulti' method='get'><button>Back</button></form></p>")
+      webserver.content_send("<p><form action='/txu' method='get'><input type='hidden' name='p' value='multi'><button>Back</button></form></p>")
       webserver.content_stop()
     end
   end

@@ -34,7 +34,7 @@ class GUISegments
       webserver.content_send("<div style='background:#47c266;color:#fff;padding:10px;margin:10px 0;border-radius:5px;'><b>✓ Saved successfully!</b></div>")
     end
 
-    webserver.content_send("<form method='post' action='txusegments_save'>")
+    webserver.content_send("<form method='post' action='/txu?p=segments_save'>")
 
     # Display segments
     var segment_count = size(self.config.segments)
@@ -119,7 +119,7 @@ class GUISegments
     webserver.content_send("var segmentCount = " + str(segment_count) + ";")
     webserver.content_send("var relayCount = " + str(relay_count) + ";")
     webserver.content_send("function addSegment() {")
-    webserver.content_send("  var form = document.querySelector('form[action=\"txusegments_save\"]');")
+    webserver.content_send("  var form = document.querySelector('form[action=\"/txu?p=segments_save\"]');")
     webserver.content_send("  var addBtn = form.querySelector('button[onclick*=\"addSegment\"]').parentElement;")
     webserver.content_send("  var br = document.createElement('br');")
     webserver.content_send("  var fieldset = document.createElement('fieldset');")
@@ -154,7 +154,7 @@ class GUISegments
     webserver.content_send("</script>")
 
     # Navigation menu
-    webserver.content_send(helpers.render_navigation("txusegments"))
+    webserver.content_send(helpers.render_navigation("segments"))
     webserver.content_button(webserver.BUTTON_MAIN)
     webserver.content_stop()
 
@@ -222,12 +222,12 @@ class GUISegments
 
       if self.config.save()
         # Redirect to a success page, restart will be triggered after page renders
-        webserver.redirect("/txusegments?saved=1")
+        webserver.redirect("/txu?p=segments&saved=1")
       else
         webserver.content_start("Save Error")
         webserver.content_send_style()
         webserver.content_send("<p><b>Failed to save!</b></p>")
-        webserver.content_send("<p><form action='/txusegments' method='get'><button>Back</button></form></p>")
+        webserver.content_send("<p><form action='/txu' method='get'><input type='hidden' name='p' value='segments'><button>Back</button></form></p>")
         webserver.content_stop()
       end
 
@@ -235,7 +235,7 @@ class GUISegments
       webserver.content_start("Error")
       webserver.content_send_style()
       webserver.content_send(f"<p><b>Error:</b> {e} - {m}</p>")
-      webserver.content_send("<p><form action='txu_segments' method='get'><button>Back</button></form></p>")
+      webserver.content_send("<p><form action='/txu' method='get'><input type='hidden' name='p' value='segments'><button>Back</button></form></p>")
       webserver.content_stop()
     end
   end

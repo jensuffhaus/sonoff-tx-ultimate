@@ -28,7 +28,7 @@ class GUIAnimations
       webserver.content_send("<div style='background:#47c266;color:#fff;padding:10px;margin:10px 0;border-radius:5px;'><b>✓ Saved successfully!</b></div>")
     end
 
-    webserver.content_send("<form method='post' action='txuanimations_save'>")
+    webserver.content_send("<form method='post' action='/txu?p=animations_save'>")
 
     var preset_idx = 0
     for preset : self.config.animation_presets
@@ -48,7 +48,7 @@ class GUIAnimations
     webserver.content_send("</form>")
 
     # Navigation menu
-    webserver.content_send(helpers.render_navigation("txuanimations"))
+    webserver.content_send(helpers.render_navigation("animations"))
     webserver.content_button(webserver.BUTTON_MAIN)
     webserver.content_stop()
   end
@@ -161,7 +161,7 @@ class GUIAnimations
 
     # addPreset function
     webserver.content_send("function addPreset(idx){")
-    webserver.content_send("var form=document.querySelector('form[action=\"txuanimations_save\"]');")
+    webserver.content_send("var form=document.querySelector('form[action=\"/txu?p=animations_save\"]');")
     webserver.content_send("var addBtn=form.querySelector('button[onclick*=\"addPreset\"]').parentElement;")
     webserver.content_send("var br=document.createElement('br');")
     webserver.content_send("var fs=document.createElement('fieldset');")
@@ -330,7 +330,7 @@ class GUIAnimations
         self.config.reload()
 
         # Redirect back to page with success indicator
-        webserver.redirect("/txuanimations?saved=1")
+        webserver.redirect("/txu?p=animations&saved=1")
       else
         raise "error", "Failed to save configuration"
       end

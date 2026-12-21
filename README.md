@@ -44,7 +44,7 @@ The TX Ultimate is an ESP32-based touch switch panel with 10 touch channels, 28�
 1. Apply the Tasmota template above to an ESP32 `tasmota32` build with Berry scripting.
 2. Build `txultimate.tapp` (see [Build System](#build-system)) and upload it under **Consoles -> Manage File System**.
 3. Upload `src/txultimate.json` to the same place as `txultimate.json`. It is a starting configuration.
-4. Restart the device and open `http://[device-ip]/txumain`.
+4. Restart the device and open `http://[device-ip]/txu`.
 
 See [USERMANUAL.md](USERMANUAL.md) for configuration.
 
@@ -62,7 +62,7 @@ sonoff-tx-ultimate/
 │   ├── txu_touch.be            # Hardware touch protocol parser
 │   ├── rendering.be            # Multi-layer LED compositor (Renderer class)
 │   ├── animations.be           # Animation factory functions
-│   ├── gui.be                  # GUI driver — registers all web routes
+│   ├── gui.be                  # GUI driver — the /txu route and page dispatch
 │   ├── gui_main.be             # Main page + AJAX state/action endpoints
 │   ├── gui_basic.be            # Basic settings page
 │   ├── gui_zones.be            # Touch zones config page
@@ -624,7 +624,7 @@ Blueprint inputs: `target` (lights, light groups or areas), `pct_per_channel` (d
 
 #### Routes and the page
 
-Tasmota has 32 route slots (`WEBSERVER_REQ_HANDLER_HOOK_MAX`), shared by all Berry code on the device, and `webserver.on` raises `no more slots for webserver hooks` when they run out. HA names an imported blueprint after the URL host and path, ignoring the query string, so every blueprint needs its own path. `register()` therefore adds fixed routes only: the page and four blueprints, whatever the number of zones. The handlers read the config on every request, so new or changed zones need a re-import in HA, not a restart. A blueprint with nothing to cover returns a YAML comment.
+Tasmota has 32 route slots (`WEBSERVER_REQ_HANDLER_HOOK_MAX`), shared by all Berry code on the device, and `webserver.on` raises `no more slots for webserver hooks` when they run out. HA names an imported blueprint after the URL host and path, ignoring the query string, so every blueprint needs its own path. `register()` therefore adds four fixed blueprint routes, whatever the number of zones; the page itself is `/txu?p=blueprints`. The handlers read the config on every request, so new or changed zones need a re-import in HA, not a restart. A blueprint with nothing to cover returns a YAML comment.
 
 The page shows one frame per blueprint: Swipes, Taps and Holds if any zone has them, and Multi-Touch if it has taps. Each frame has a My Home Assistant import badge pointing at `http://{ip}/{path}` when the switch has a Wi-Fi or Ethernet IP, plus a download button (`{path}` with `_{device_topic}` added before `.yaml`). HA must be able to reach the switch over HTTP for the import. Zones, topics and counts are fixed in the imported blueprint, so it has to be imported again after the device topic, the zones, their taps or holds, their flags or the Event Mode change.
 
@@ -647,30 +647,33 @@ All user-defined names (zone names, segment names) pass through `helpers.sanitiz
 
 ## Web UI
 
-All pages are served by the `GUI` driver. Routes are registered in `gui.be` via `web_add_handler()`.
+All pages are served by the `GUI` driver. Tasmota has 32 route slots shared by all Berry code on the device (see [Routes and the page](#routes-and-the-page)), so `web_add_handler()` in `gui.be` registers only two routes for the whole UI: `/txu` for GET and `/txu` for POST. The `p` argument picks the handler from `get_pages` or `post_pages`. Saves are only in `post_pages`, so a stray GET can never save a page. A GET without `p`, or with an unknown `p`, shows the dashboard. The blueprint routes are registered last, inside a `try`, so a full slot table only costs the blueprints and is logged. In total the app uses 6 slots.
 
-| Route | Handler class | Purpose |
+| URL | Handler | Purpose |
 |---|---|---|
-| `/txumain` | `GUIMain` | Dashboard — segment controls, tap/gesture simulation |
-| `/txubasic` | `GUIBasic` | Hardware variant, background color, startup animation, smart toggle, tap settings (tap window, max tap behavior, multi-zone behavior, tap LED feedback, cancel animation) |
-| `/txuzones` | `GUIZones` | Touch zone definitions (channels, tap configs, hold configs) |
-| `/txumulti` | `GUIMulti` | Multi-touch taps |
-| `/txuswipes` | `GUISwipes` | Swipe up/down relay actions |
-| `/txublueprints` | `GUIBlueprints` | HA dimmer blueprint import/download for swipes, zone taps and holds, multi-touch |
-| `/txu_swipe_dimmer.yaml` | `GUIBlueprints` | HA swipe dimmer blueprint (generated on request) |
-| `/txu_tap_dimmer.yaml`, `/txu_hold_dimmer.yaml` | `GUIBlueprints` | HA tap and hold dimmer blueprints, zone picked in the automation |
-| `/txu_multi_dimmer.yaml` | `GUIBlueprints` | HA multi-touch dimmer blueprint |
-| `/txuanimations` | `GUIAnimations` | Animation preset library |
-| `/txusegments` | `GUISegments` | LED segment groups, colors, relay links |
-| `/txumain_action` | `GUIMain` | AJAX: segment toggle, tap/gesture simulation, color change |
-| `/txumain_state` | `GUIMain` | AJAX: poll segment states and HSV values |
+| `/txu` (or `?p=main`) | `GUIMain.handle_page` | Dashboard — segment controls, tap/gesture simulation |
+| `/txu?p=basic` | `GUIBasic` | Hardware variant, background color, startup animation, smart toggle, tap settings (tap window, max tap behavior, multi-zone behavior, tap LED feedback, cancel animation) |
+| `/txu?p=zones` | `GUIZones` | Touch zone definitions (channels, tap configs, hold configs) |
+| `/txu?p=multi` | `GUIMulti` | Multi-touch taps |
+| `/txu?p=swipes` | `GUISwipes` | Swipe up/down relay actions |
+| `/txu?p=blueprints` | `GUIBlueprints` | HA dimmer blueprint import/download for swipes, zone taps and holds, multi-touch |
+| `/txu?p=animations` | `GUIAnimations` | Animation preset library |
+| `/txu?p=segments` | `GUISegments` | LED segment groups, colors, relay links |
+| `/txu?p=main_action` | `GUIMain.handle_action` | AJAX: segment toggle, tap/gesture simulation, color change |
+| `/txu?p=main_state` | `GUIMain.handle_state` | AJAX: poll segment states and HSV values |
+| `/txu?p={page}_save` (POST) | `handle_save` of each page | Save a page |
+| `/txu_swipe_dimmer.yaml` | `GUIBlueprints` | HA swipe dimmer blueprint (own route) |
+| `/txu_tap_dimmer.yaml`, `/txu_hold_dimmer.yaml` | `GUIBlueprints` | HA tap and hold dimmer blueprints, zone picked in the automation (own routes) |
+| `/txu_multi_dimmer.yaml` | `GUIBlueprints` | HA multi-touch dimmer blueprint (own route) |
+
+A GET form drops the query string of its `action`, so navigation buttons and Back buttons send `p` as a hidden field (`helpers.render_navigation(page)` takes the page's `p` value). POST forms keep `?p={page}_save` in their `action`.
 
 ### UI patterns
 
 - Page titles: `<div style='...'><h3><hr>Title<hr></h3></div>`
 - Fieldset legends: `<legend><b>&nbsp;Text&nbsp;</b></legend>`
 - Color inputs always paired: `type='color'` picker + `type='text'` field with bidirectional `oninput` sync
-- Save: POST to `{route}_save` → redirect to `{route}?saved=1`
+- Save: POST to `/txu?p={page}_save` → redirect to `/txu?p={page}&saved=1`
 - Add/Remove rows: JavaScript manipulates the DOM; removed items are hidden and their inputs disabled so they're excluded from POST
 
 ---
@@ -730,7 +733,7 @@ In the Tasmota console, a successful load shows:
 TAP: Loaded Tasmota App '/txultimate.tapp'
 ```
 
-Then the TX Ultimate web UI is accessible at `http://[device-ip]/txumain`.
+Then the TX Ultimate web UI is accessible at `http://[device-ip]/txu`.
 
 ### Berry restart (without full reboot)
 

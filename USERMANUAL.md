@@ -36,7 +36,7 @@ Configuration and usage guide for the TX Ultimate custom firmware.
 3. Upload `txultimate.tapp`
 4. Upload your `txultimate.json` config file (start from `src/txultimate.json` in the repository)
 5. Reboot the device
-6. Navigate to `http://[device-ip]/txumain` — the TX Ultimate dashboard
+6. Navigate to `http://[device-ip]/txu` — the TX Ultimate dashboard
 
 On first boot with no config file, an empty default configuration is loaded (no zones, segments or animations), so touches do nothing until you upload `txultimate.json` or create zones in the web UI. Use **Basic Settings** to select your hardware variant (28 or 32 LEDs) before doing anything else.
 
@@ -44,7 +44,7 @@ On first boot with no config file, an empty default configuration is loaded (no 
 
 ## Web UI Overview
 
-The TX Ultimate UI is accessible from the Tasmota main page via the **TX Ultimate** button, or directly at `/txumain`.
+The TX Ultimate UI is accessible from the Tasmota main page via the **TX Ultimate** button, or directly at `/txu`.
 
 Navigation is available on every page:
 

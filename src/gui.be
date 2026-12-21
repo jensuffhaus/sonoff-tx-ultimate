@@ -22,6 +22,8 @@ class GUI : Driver
   var gui_main
   var gui_segments
   var gui_blueprints
+  var get_pages   # p -> handler for GET /txu
+  var post_pages  # p -> handler for POST /txu (saves only, so a stray GET cannot save)
 
   def init(txu)
     self.txu = txu
@@ -35,27 +37,52 @@ class GUI : Driver
     self.gui_segments = gui_segments(self.config)
     self.gui_blueprints = gui_blueprints(self.config, txu)
 
+    self.get_pages = {
+      'main': / -> self.gui_main.handle_page(),
+      'main_action': / -> self.gui_main.handle_action(),
+      'main_state': / -> self.gui_main.handle_state(),
+      'basic': / -> self.gui_basic.handle_page(),
+      'zones': / -> self.gui_zones.handle_page(),
+      'multi': / -> self.gui_multi.handle_page(),
+      'swipes': / -> self.gui_swipes.handle_page(),
+      'blueprints': / -> self.gui_blueprints.handle_page(),
+      'animations': / -> self.gui_animations.handle_page(),
+      'segments': / -> self.gui_segments.handle_page()
+    }
+    self.post_pages = {
+      'basic_save': / -> self.gui_basic.handle_save(),
+      'zones_save': / -> self.gui_zones.handle_save(),
+      'multi_save': / -> self.gui_multi.handle_save(),
+      'swipes_save': / -> self.gui_swipes.handle_save(),
+      'animations_save': / -> self.gui_animations.handle_save(),
+      'segments_save': / -> self.gui_segments.handle_save()
+    }
+
     tasmota.add_driver(self)
   end
 
-  # Register web handlers when web server is ready
   def web_add_handler()
-    webserver.on("/txubasic", / -> self.gui_basic.handle_page(), webserver.HTTP_GET)
-    webserver.on("/txubasic_save", / -> self.gui_basic.handle_save(), webserver.HTTP_POST)
-    webserver.on("/txuswipes", / -> self.gui_swipes.handle_page(), webserver.HTTP_GET)
-    webserver.on("/txuswipes_save", / -> self.gui_swipes.handle_save(), webserver.HTTP_POST)
-    self.gui_blueprints.register()
-    webserver.on("/txuzones", / -> self.gui_zones.handle_page(), webserver.HTTP_GET)
-    webserver.on("/txuzones_save", / -> self.gui_zones.handle_save(), webserver.HTTP_POST)
-    webserver.on("/txumulti", / -> self.gui_multi.handle_page(), webserver.HTTP_GET)
-    webserver.on("/txumulti_save", / -> self.gui_multi.handle_save(), webserver.HTTP_POST)
-    webserver.on("/txuanimations", / -> self.gui_animations.handle_page(), webserver.HTTP_GET)
-    webserver.on("/txuanimations_save", / -> self.gui_animations.handle_save(), webserver.HTTP_POST)
-    webserver.on("/txusegments", / -> self.gui_segments.handle_page(), webserver.HTTP_GET)
-    webserver.on("/txusegments_save", / -> self.gui_segments.handle_save(), webserver.HTTP_POST)
-    webserver.on("/txumain", / -> self.gui_main.handle_page(), webserver.HTTP_GET)
-    webserver.on("/txumain_action", / -> self.gui_main.handle_action(), webserver.HTTP_GET)
-    webserver.on("/txumain_state", / -> self.gui_main.handle_state(), webserver.HTTP_GET)
+    webserver.on("/txu", / -> self._dispatch(self.get_pages, 'main'), webserver.HTTP_GET)
+    webserver.on("/txu", / -> self._dispatch(self.post_pages, nil), webserver.HTTP_POST)
+    try
+      self.gui_blueprints.register()
+    except .. as e, m
+      tasmota.log(f"TXU: blueprint routes not registered: {e} - {m}", 1)
+    end
+  end
+
+  def _dispatch(pages, fallback)
+    var p = webserver.arg("p")
+    var handler = (p != nil) ? pages.find(p) : nil
+    if handler == nil && fallback != nil
+      handler = pages[fallback]
+    end
+    if handler == nil
+      webserver.redirect("/txu")
+      webserver.content_stop()
+      return
+    end
+    handler()
   end
 
   # Handle sensor display on main page (called by Tasmota)
@@ -84,13 +111,13 @@ class GUI : Driver
         "<div style='background:#ff5661;color:#fff;padding:10px;margin:10px 0;border-radius:5px;'>" +
         "<b>⚠ TX Ultimate LED Configuration Issue</b><br>" +
         "Current: " + str(led_check['count']) + " LEDs (Expected: 28 or 32)<br>" +
-        "<br><a href='/txubasic' style='color:#fff;text-decoration:underline;'>Configure in Basic Settings</a>" +
+        "<br><a href='/txu?p=basic' style='color:#fff;text-decoration:underline;'>Configure in Basic Settings</a>" +
         "</div>"
       )
     end
     
     # Always show the TX Ultimate button
-    webserver.content_send("<p></p><form id='txumain' style='display:block;' action='/txumain' method='get'><button>TX Ultimate</button></form>")
+    webserver.content_send("<p></p><form id='txumain' style='display:block;' action='/txu' method='get'><button>TX Ultimate</button></form>")
   end
 
   # Add configuration menu buttons

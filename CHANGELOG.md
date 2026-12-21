@@ -5,6 +5,7 @@
 ### Breaking changes
 
 - **Hold events are numbered instead of named.** Holds now follow the same pattern as taps: `HOLD_{zone}_1` for the shortest hold of a zone, `HOLD_{zone}_2` for the next, and so on, ordered by minimum duration. The optional hold name is gone. v2.0 sent `HOLD_{zone}` for an unnamed hold and `HOLD_{zone}_{name}` for a named one; Home Assistant automations that use these must be switched to the numbered events. The old entities are removed automatically. Your holds are sorted by minimum duration the first time v2.1 loads the config.
+- **New web address.** The TX Ultimate pages now live at `/txu` instead of `/txumain`, `/txuzones` and so on. The **TX Ultimate** button on the Tasmota main page points to the new address; update any bookmarks. The blueprint addresses are unchanged.
 
 ### New
 
@@ -18,6 +19,7 @@
 
 - **Tapping and then holding runs both.** When a hold is reached during a tap sequence, the taps fire first, then the hold. Before, the hold cancelled the earlier taps, and a 5 second press on a channel without holds dropped them without any sign.
 - **LED feedback shows what will fire.** Tap and hold LEDs now follow Multi-Zone Behavior: with Best Match(es) only the best match lights up, and with Cancel (Ambiguous) nothing lights up while several zones match.
+- **Works alongside other Tasmota features.** Tasmota has room for 32 web routes, shared by all Berry code on the switch, and the pages used 15 of them. Other features, such as Matter or the Extension Manager, could use up the rest, and then some pages would not load. All pages now share a single address, so the whole app needs 6 routes.
 - **New feedback LEDs work without a restart.** LEDs added to taps or holds on the Touch Zones or Multi-Touch page light up straight after saving.
 
 ## v2.0.0 (20 Dec 2026)

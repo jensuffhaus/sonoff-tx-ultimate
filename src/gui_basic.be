@@ -25,7 +25,7 @@ class GUIBasic
     # Page title (Tasmota style)
     webserver.content_send("<div style='padding:0px 5px;text-align:center;'><h3><hr>TXU - Basic Settings<hr></h3></div>")
     
-    webserver.content_send("<form method='post' action='txubasic_save'>")
+    webserver.content_send("<form method='post' action='/txu?p=basic_save'>")
 
     # General Settings fieldset (LED config, background, startup animation, smart toggle, tap settings)
     webserver.content_send("<fieldset><legend><b>&nbsp;General&nbsp;</b></legend>")
@@ -167,7 +167,7 @@ class GUIBasic
     webserver.content_send("</form>")
 
     # Navigation menu
-    webserver.content_send(helpers.render_navigation("txubasic"))
+    webserver.content_send(helpers.render_navigation("basic"))
     webserver.content_button(webserver.BUTTON_MAIN)
     webserver.content_stop()
   end
@@ -238,13 +238,13 @@ class GUIBasic
         self.config.reload()
 
         # Redirect back to page with success indicator
-        webserver.redirect("/txubasic?saved=1")
+        webserver.redirect("/txu?p=basic&saved=1")
         webserver.content_stop()
       else
         webserver.content_start("Save Error")
         webserver.content_send_style()
         webserver.content_send("<p><b>Failed to save!</b></p>")
-        webserver.content_send("<p><form action='/txubasic' method='get'><button>Back</button></form></p>")
+        webserver.content_send("<p><form action='/txu' method='get'><input type='hidden' name='p' value='basic'><button>Back</button></form></p>")
         webserver.content_stop()
       end
 
@@ -252,7 +252,7 @@ class GUIBasic
       webserver.content_start("Error")
       webserver.content_send_style()
       webserver.content_send(f"<p><b>Error:</b> {e} - {m}</p>")
-      webserver.content_send("<p><form action='txu_basic' method='get'><button>Back</button></form></p>")
+      webserver.content_send("<p><form action='/txu' method='get'><input type='hidden' name='p' value='basic'><button>Back</button></form></p>")
       webserver.content_stop()
     end
   end

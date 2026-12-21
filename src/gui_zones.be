@@ -33,7 +33,7 @@ class GUIZones
       webserver.content_send("<div style='background:#47c266;color:#fff;padding:10px;margin:10px 0;border-radius:5px;'><b>✓ Saved successfully!</b></div>")
     end
 
-    webserver.content_send("<form method='post' action='txuzones_save'>")
+    webserver.content_send("<form method='post' action='/txu?p=zones_save'>")
 
     # --- Zone fieldsets ---
     var zone_count = size(self.config.zones)
@@ -304,7 +304,7 @@ class GUIZones
 
     # addZone: inject new blank zone fieldset with both mode sections hidden
     webserver.content_send("function addZone(){")
-    webserver.content_send("var form=document.querySelector('form[action=\"txuzones_save\"]');")
+    webserver.content_send("var form=document.querySelector('form[action=\"/txu?p=zones_save\"]');")
     webserver.content_send("var addZoneBtn=form.querySelector('button[onclick*=\"addZone\"]').parentElement;")
     webserver.content_send("var zi=zoneCount;")
     webserver.content_send("tapCounts[zi]=0;")
@@ -335,7 +335,7 @@ class GUIZones
     webserver.content_send("</script>")
 
     # Navigation
-    webserver.content_send(helpers.render_navigation("txuzones"))
+    webserver.content_send(helpers.render_navigation("zones"))
     webserver.content_button(webserver.BUTTON_MAIN)
     webserver.content_stop()
   end
@@ -482,13 +482,13 @@ class GUIZones
         self.config.reload()
         self.txu._rebuild_tap_layer()
         self.txu._publish_discovery()
-        webserver.redirect("/txuzones?saved=1")
+        webserver.redirect("/txu?p=zones&saved=1")
         webserver.content_stop()
       else
         webserver.content_start("Save Error")
         webserver.content_send_style()
         webserver.content_send("<p><b>Failed to save!</b></p>")
-        webserver.content_send("<p><form action='/txuzones' method='get'><button>Back</button></form></p>")
+        webserver.content_send("<p><form action='/txu' method='get'><input type='hidden' name='p' value='zones'><button>Back</button></form></p>")
         webserver.content_stop()
       end
 
@@ -496,7 +496,7 @@ class GUIZones
       webserver.content_start("Error")
       webserver.content_send_style()
       webserver.content_send(f"<p><b>Error:</b> {e} - {m}</p>")
-      webserver.content_send("<p><form action='/txuzones' method='get'><button>Back</button></form></p>")
+      webserver.content_send("<p><form action='/txu' method='get'><input type='hidden' name='p' value='zones'><button>Back</button></form></p>")
       webserver.content_stop()
     end
   end

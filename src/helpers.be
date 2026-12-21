@@ -144,7 +144,7 @@ helpers.get_checkbox_values = def (param_name, arg_count)
 end
 
 # Render navigation menu with current page disabled
-# current_page: the action path (e.g., "txumain", "txubasic", etc.)
+# current_page: the page's p value for /txu (e.g., "main", "basic", etc.)
 # Returns HTML string for navigation section
 helpers.render_navigation = def (current_page)
   var html = ""
@@ -152,24 +152,24 @@ helpers.render_navigation = def (current_page)
   # Visual separation before navigation (per Tasmota standards)
   html += "<div></div><p></p>"
   
-  # Define all navigation items: [action, label]
+  # Define all navigation items: [page, label]
   var nav_items = [
-    ['txumain', 'TX Ultimate'],
-    ['txubasic', 'Basic Settings'],
-    ['txuzones', 'Touch Zones'],
-    ['txumulti', 'Multi-Touch'],
-    ['txuswipes', 'Swipes'],
-    ['txublueprints', 'HA Dimmer Blueprints'],
-    ['txuanimations', 'Animations'],
-    ['txusegments', 'LED Segments']
+    ['main', 'TX Ultimate'],
+    ['basic', 'Basic Settings'],
+    ['zones', 'Touch Zones'],
+    ['multi', 'Multi-Touch'],
+    ['swipes', 'Swipes'],
+    ['blueprints', 'HA Dimmer Blueprints'],
+    ['animations', 'Animations'],
+    ['segments', 'LED Segments']
   ]
   
-  # Render each navigation button
+  # Render each navigation button. A GET form drops the query of its action, so p is a hidden field.
   for item : nav_items
     var action = item[0]
     var label = item[1]
     
-    html += "<p></p><form id='" + action + "' style='display:block;' action='/" + action + "' method='get'>"
+    html += "<p></p><form id='txu" + action + "' style='display:block;' action='/txu' method='get'><input type='hidden' name='p' value='" + action + "'>"
     
     # Disable button if it's the current page with visible styling
     if action == current_page

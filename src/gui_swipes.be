@@ -31,7 +31,7 @@ class GUISwipes
     # Page title (Tasmota style)
     webserver.content_send("<div style='padding:0px 5px;text-align:center;'><h3><hr>TXU - Swipes<hr></h3></div>")
     
-    webserver.content_send("<form method='post' action='txuswipes_save'>")
+    webserver.content_send("<form method='post' action='/txu?p=swipes_save'>")
 
     # Swipe Up
     webserver.content_send("<fieldset><legend><b>&nbsp;Swipe Up&nbsp;</b></legend>")
@@ -81,7 +81,7 @@ class GUISwipes
     webserver.content_send("</form>")
 
     # Navigation menu
-    webserver.content_send(helpers.render_navigation("txuswipes"))
+    webserver.content_send(helpers.render_navigation("swipes"))
     webserver.content_button(webserver.BUTTON_MAIN)
     webserver.content_stop()
   end
@@ -105,13 +105,13 @@ class GUISwipes
         self.config.reload()
 
         # Redirect back to page with success indicator
-        webserver.redirect("/txuswipes?saved=1")
+        webserver.redirect("/txu?p=swipes&saved=1")
         webserver.content_stop()
       else
         webserver.content_start("Save Error")
         webserver.content_send_style()
         webserver.content_send("<p><b>Failed to save!</b></p>")
-        webserver.content_send("<p><form action='/txuswipes' method='get'><button>Back</button></form></p>")
+        webserver.content_send("<p><form action='/txu' method='get'><input type='hidden' name='p' value='swipes'><button>Back</button></form></p>")
         webserver.content_stop()
       end
 
@@ -119,7 +119,7 @@ class GUISwipes
       webserver.content_start("Error")
       webserver.content_send_style()
       webserver.content_send(f"<p><b>Error:</b> {e} - {m}</p>")
-      webserver.content_send("<p><form action='/txuswipes' method='get'><button>Back</button></form></p>")
+      webserver.content_send("<p><form action='/txu' method='get'><input type='hidden' name='p' value='swipes'><button>Back</button></form></p>")
       webserver.content_stop()
     end
   end

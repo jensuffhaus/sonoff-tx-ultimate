@@ -32,7 +32,7 @@ class GUIMain
         "<div style='background:#ff5661;color:#fff;padding:10px;margin:10px 0 20px 0;border-radius:5px;'>" +
         "<b>⚠ TX Ultimate LED Configuration Issue</b><br>" +
         "Current: " + str(pixel_count) + " LEDs (Expected: 28 or 32)<br>" +
-        "<br><a href='/txubasic' style='color:#fff;text-decoration:underline;'>Configure in Basic Settings</a>" +
+        "<br><a href='/txu?p=basic' style='color:#fff;text-decoration:underline;'>Configure in Basic Settings</a>" +
         "</div>"
       )
     end
@@ -333,7 +333,7 @@ class GUIMain
     webserver.content_send("console.log('HSV for '+seg+': H='+hsv.h+' S='+hsv.s+' V='+hsv.v);")
     webserver.content_send("var hex=hsvToHex(hsv.h,hsv.s,hsv.v);")
     webserver.content_send("console.log('Hex result: '+hex);")
-    webserver.content_send("var url='/txumain_action?txu_seg_color='+seg+'&h='+hsv.h+'&s='+hsv.s+'&v='+hsv.v;")
+    webserver.content_send("var url='/txu?p=main_action&txu_seg_color='+seg+'&h='+hsv.h+'&s='+hsv.s+'&v='+hsv.v;")
     webserver.content_send("console.log('Sending: '+url);")
     webserver.content_send("var xr=new XMLHttpRequest();")
     webserver.content_send("xr.open('GET',url,true);")
@@ -365,7 +365,7 @@ class GUIMain
     # Zone tap simulation helper
     webserver.content_send("function txuSimZone(zone,count,channel,delay){")
     webserver.content_send("var xr=new XMLHttpRequest();")
-    webserver.content_send("xr.open('GET','/txumain_action?txu_sim_zone='+zone+'&txu_sim_count='+count+'&txu_sim_channel='+channel+'&txu_sim_delay='+delay,true);")
+    webserver.content_send("xr.open('GET','/txu?p=main_action&txu_sim_zone='+zone+'&txu_sim_count='+count+'&txu_sim_channel='+channel+'&txu_sim_delay='+delay,true);")
     webserver.content_send("xr.onload=function(){setTimeout(pollState,500);};")
     webserver.content_send("xr.send();")
     webserver.content_send("}")
@@ -373,7 +373,7 @@ class GUIMain
     # Generic action handler
     webserver.content_send("function txuAction(params){")
     webserver.content_send("var xr=new XMLHttpRequest();")
-    webserver.content_send("xr.open('GET','/txumain_action?'+params,true);")
+    webserver.content_send("xr.open('GET','/txu?p=main_action&'+params,true);")
     webserver.content_send("xr.onload=function(){pollState();};")
     webserver.content_send("xr.send();")
     webserver.content_send("}")
@@ -383,7 +383,7 @@ class GUIMain
     webserver.content_send("function pollState(){")
     webserver.content_send("pollCount++;")
     webserver.content_send("var xr=new XMLHttpRequest();")
-    webserver.content_send("xr.open('GET','/txumain_state?_='+Date.now(),true);")
+    webserver.content_send("xr.open('GET','/txu?p=main_state&_='+Date.now(),true);")
     webserver.content_send("xr.onload=function(){")
     webserver.content_send("try{")
     webserver.content_send("var data=JSON.parse(this.responseText);")
@@ -426,7 +426,7 @@ class GUIMain
     webserver.content_send("</script>")
 
     # Navigation menu
-    webserver.content_send(helpers.render_navigation("txumain"))
+    webserver.content_send(helpers.render_navigation("main"))
     webserver.content_button(webserver.BUTTON_MAIN)
     webserver.content_stop()
   end
