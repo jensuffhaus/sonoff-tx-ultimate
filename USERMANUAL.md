@@ -110,12 +110,14 @@ These apply to touch zones and multi-touch.
 | Cancel (Ambiguous) | Plays cancel animation, fires nothing |
 | Best Match(es) | Fires only the best matching zone. For taps, the smallest zone (fewest channels) that has a tap at this count. For holds, the hold with the highest minimum that the press reached; if several holds share that minimum, the smallest zone. Zones that match equally well fire together. |
 
-**Tap LED Feedback** — how the LEDs respond while you're building up a tap sequence:
+**Tap LED Feedback** — how the LEDs respond while you're building up a tap sequence, or holding through several hold levels:
 
 | Setting | What happens |
 |---|---|
-| Replace | Only the current tap's LEDs are lit |
-| Accumulate | Each tap's LEDs are added on top of previous ones |
+| Replace | Only the current tap's or hold's LEDs are lit |
+| Accumulate | Each tap's or hold level's LEDs are added on top of the previous ones, each in its own colour |
+
+The feedback always shows what would fire if you stopped now, so it follows **Multi-Zone Behavior**: all matching zones for Fire All Zones, only the best match for Best Match(es), and nothing while several zones match under Cancel (Ambiguous).
 
 **Cancel Animation** — animation to play when a sequence is cancelled. Only relevant for Cancel + Cooldown and Cancel + Restart modes.
 
@@ -156,10 +158,12 @@ Each tap entry has:
 
 #### Hold configuration
 
-Visible when **Hold** is checked. Add one hold entry for each press length you want to react to. Each hold entry has:
+Visible when **Hold** is checked. Add one hold entry for each press length you want to react to. Holds are numbered by their minimum duration, shortest first, like taps are numbered by count: Hold 1 sends the event `HOLD_{zone}_1`, Hold 2 sends `HOLD_{zone}_2`, and so on. When you save, the page sorts the holds by minimum duration. Adding a hold with a shorter minimum than the existing ones renumbers them.
 
-- **Name** — optional. An unnamed hold sends the event `HOLD_{zone}`; a named hold sends `HOLD_{zone}_{name}`. Give each hold in a zone a different name.
+Each hold entry has:
+
 - **Minimum Duration** — how long, in milliseconds, the finger must stay on the panel (100–5000). A hold applies from its minimum up to the next hold's minimum.
+- **LEDs** and **Color** — feedback while you hold: these LEDs light up as soon as this hold is reached, so you can see which hold fires when you let go.
 - **On / Off / Toggle** — which relays to control when this hold fires.
 
 How a press is decided:
@@ -168,11 +172,19 @@ How a press is decided:
 - A longer press fires when you lift your finger, using the hold with the highest minimum that the press reached.
 - The panel itself reports a hold after 5 seconds, while your finger is still down. This fires the hold with the highest minimum, without waiting for you to lift your finger. Holds of 5 seconds or more can therefore not be told apart.
 
-Example: a hold with minimum 800 ms and a hold named `long` with minimum 3000 ms. A 1.5 s press fires the first hold (`HOLD_{zone}`), a 3.5 s press fires `HOLD_{zone}_long`, and a press of 5 s or more also fires `HOLD_{zone}_long`.
+Example: Hold 1 with minimum 800 ms and Hold 2 with minimum 3000 ms. A 1.5 s press fires `HOLD_{zone}_1`, a 3.5 s press fires `HOLD_{zone}_2`, and a press of 5 s or more also fires `HOLD_{zone}_2`.
+
+LEDs while holding:
+
+- Nothing changes until the first hold is reached. Tap LEDs from earlier taps stay lit.
+- When the first hold is reached, any taps you made before fire straight away, then the hold's LEDs light up. Tapping once and then holding therefore runs the single tap first, then the hold.
+- When a longer hold is reached, its LEDs replace or add to the first ones, depending on **Tap LED Feedback**.
+- The LEDs go out when you let go and the hold fires.
+- A slow swipe can show hold LEDs for a moment, because the panel cannot tell a still finger from a slowly moving one. Nothing fires; the LEDs go out when the swipe ends.
 
 ### Applying zone changes
 
-Tap and hold actions use zone edits immediately, and Home Assistant gets the new, renamed and removed events a few seconds after you save. LEDs that no zone used at boot do not light for tap feedback until Berry is restarted (`BrRestart`).
+Tap and hold actions use zone edits immediately, including new feedback LEDs, and Home Assistant gets the new, renamed and removed events a few seconds after you save. Saving resets a tap sequence that is in progress.
 
 ### Zone design tips
 
@@ -182,7 +194,7 @@ Tap and hold actions use zone edits immediately, and Home Assistant gets the new
 - Use **Best Match(es)** for a small zone inside a bigger one. Example: zones `Top` (1–5) and `Full` (1–10). A single tap on channel 2 fires only `Top`; a double tap fires `Full` if only `Full` has a second tap. A 1.5 s hold fires `Top`'s 1000 ms hold, and a 4 s hold fires only `Full`'s 3000 ms hold.
 - A hold-only zone (Hold checked, Tap unchecked) is invisible to tap sequences.
 - Holds on a channel set the tap limit for every zone on that channel. If one zone has a hold at 800 ms, an 800 ms press on that channel is a hold, even for an overlapping zone that only has taps.
-- Configs from older versions are converted automatically: their single hold becomes an unnamed hold with a minimum of 5000 ms, so it still fires only on the panel's 5 second hold.
+- Configs from older versions are converted automatically: their single hold becomes Hold 1 with a minimum of 5000 ms, so it still fires only on the panel's 5 second hold.
 
 ---
 
@@ -308,11 +320,11 @@ When the device boots and MQTT connects, it automatically publishes Home Assista
 
 ### What appears in HA
 
-**Event entities** — one per configured touch event. The event names are `TAP_{zone}_{depth}`, `HOLD_{zone}` or `HOLD_{zone}_{hold_name}`, `MULTI_{depth}`, `SWIPE_UP` and `SWIPE_DOWN`. HA derives the entity ID from the device and event name, for example:
+**Event entities** — one per configured touch event. The event names are `TAP_{zone}_{depth}`, `HOLD_{zone}_{number}`, `MULTI_{depth}`, `SWIPE_UP` and `SWIPE_DOWN`. HA derives the entity ID from the device and event name, for example:
 - `event.{device_name}_tap_{zone_name}_1` — single tap on a zone
 - `event.{device_name}_tap_{zone_name}_2` — double tap on a zone
-- `event.{device_name}_hold_{zone_name}` — unnamed hold on a zone
-- `event.{device_name}_hold_{zone_name}_{hold_name}` — named hold on a zone
+- `event.{device_name}_hold_{zone_name}_1` — shortest hold on a zone
+- `event.{device_name}_hold_{zone_name}_2` — next longer hold on a zone
 - `event.{device_name}_multi_1` — single multi-touch
 - `event.{device_name}_multi_2` — double multi-touch
 - `event.{device_name}_swipe_up` / `event.{device_name}_swipe_down`

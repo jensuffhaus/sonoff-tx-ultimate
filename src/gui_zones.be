@@ -125,14 +125,19 @@ class GUIZones
 
       for hi:0..size(zone_holds)-1
         var hold = zone_holds[hi]
-        var hold_name = hold.find('name', '')
         var hold_min = hold.find('min_ms', 1000)
 
         webserver.content_send(hi > 0 ? f"<br><fieldset id='zone_{zi}_hold_{hi}'>" : f"<fieldset id='zone_{zi}_hold_{hi}'>")
         webserver.content_send(f"<legend><b>&nbsp;Hold {hi+1}&nbsp;</b></legend>")
 
-        webserver.content_send(f"<p><b>Name:</b><br><input type='text' name='zone_{zi}_hold_{hi}_name' value='{hold_name}' placeholder='optional, e.g. long'></p>")
         webserver.content_send(f"<p><b>Minimum Duration:</b><br><input type='number' name='zone_{zi}_hold_{hi}_min_ms' value='{hold_min}' min='100' max='5000' style='width:120px;'> ms</p>")
+
+        var hold_leds = helpers.join_list(hold.find('leds', []))
+        var hold_color = hold.find('color', '#080800')
+        webserver.content_send(f"<p><b>LEDs:</b><br><input type='text' name='zone_{zi}_hold_{hi}_leds' value='{hold_leds}' placeholder='1,2,3'></p>")
+        webserver.content_send(f"<p><b>Color:</b><br>")
+        webserver.content_send(f"<input type='color' id='z{zi}h{hi}_cpicker' value='{hold_color}' style='width:60px;height:30px;vertical-align:middle;' oninput=\"document.getElementById('z{zi}h{hi}_ctext').value=this.value\"> ")
+        webserver.content_send(f"<input type='text' id='z{zi}h{hi}_ctext' name='zone_{zi}_hold_{hi}_color' value='{hold_color}' style='width:100px;' placeholder='#rrggbb' oninput=\"document.getElementById('z{zi}h{hi}_cpicker').value=this.value\"></p>")
 
         for action : [['on', 'On'], ['off', 'Off'], ['toggle', 'Toggle']]
           var selected = hold.find(action[0], [])
@@ -266,8 +271,12 @@ class GUIZones
     webserver.content_send("fs.id='zone_'+zi+'_hold_'+hc;")
     webserver.content_send("var p='zone_'+zi+'_hold_'+hc;")
     webserver.content_send("var html='<legend><b>&nbsp;Hold '+(hc+1)+'&nbsp;</b></legend>';")
-    webserver.content_send("html+='<p><b>Name:</b><br><input type=\"text\" name=\"'+p+'_name\" placeholder=\"optional, e.g. long\"></p>';")
     webserver.content_send("html+='<p><b>Minimum Duration:</b><br><input type=\"number\" name=\"'+p+'_min_ms\" value=\"1000\" min=\"100\" max=\"5000\" style=\"width:120px;\"> ms</p>';")
+    webserver.content_send("var pid='z'+zi+'h'+hc;")
+    webserver.content_send("html+='<p><b>LEDs:</b><br><input type=\"text\" name=\"'+p+'_leds\" placeholder=\"1,2,3\"></p>';")
+    webserver.content_send("html+='<p><b>Color:</b><br>';")
+    webserver.content_send("html+='<input type=\"color\" id=\"'+pid+'_cpicker\" value=\"#080800\" style=\"width:60px;height:30px;vertical-align:middle;\" oninput=\"document.getElementById(\\''+pid+'_ctext\\').value=this.value\"> ';")
+    webserver.content_send("html+='<input type=\"text\" id=\"'+pid+'_ctext\" name=\"'+p+'_color\" value=\"#080800\" style=\"width:100px;\" placeholder=\"#rrggbb\" oninput=\"document.getElementById(\\''+pid+'_cpicker\\').value=this.value\"></p>';")
     webserver.content_send("var acts=[['on','On'],['off','Off'],['toggle','Toggle']];")
     webserver.content_send("for(var a=0;a<acts.length;a++){")
     webserver.content_send("html+='<p><b>'+acts[a][1]+':</b><br>';")
@@ -424,16 +433,20 @@ class GUIZones
                 elif min_ms > 5000
                   min_ms = 5000
                 end
-                var hold_name = webserver.arg(f"zone_{zi}_hold_{hi}_name")
+                var hold_leds = webserver.arg(f"zone_{zi}_hold_{hi}_leds")
+                var hold_color = webserver.arg(f"zone_{zi}_hold_{hi}_color")
                 zone_holds.push({
-                  'name': (hold_name != nil) ? hold_name : '',
                   'min_ms': min_ms,
+                  'leds': (hold_leds != nil && hold_leds != "") ? helpers.parse_int_list(hold_leds) : [],
+                  'color': (hold_color != nil && hold_color != "") ? hold_color : '#080800',
                   'on': helpers.get_checkbox_values(f"zone_{zi}_hold_{hi}_on", arg_count),
                   'off': helpers.get_checkbox_values(f"zone_{zi}_hold_{hi}_off", arg_count),
                   'toggle': helpers.get_checkbox_values(f"zone_{zi}_hold_{hi}_toggle", arg_count)
                 })
               end
             end
+            # Holds are numbered by minimum duration, shortest first
+            zone_holds = helpers.sort_by(zone_holds, 'min_ms', 5000)
           end
 
           new_zones.push({
@@ -451,6 +464,7 @@ class GUIZones
 
       if self.config.save()
         self.config.reload()
+        self.txu._rebuild_tap_layer()
         self.txu._publish_discovery()
         webserver.redirect("/txuzones?saved=1")
         webserver.content_stop()

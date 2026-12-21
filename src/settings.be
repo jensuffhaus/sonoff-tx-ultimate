@@ -2,6 +2,7 @@
 # Reads txultimate.json and provides validated configuration access
 
 import json
+import helpers
 
 class Settings
   var config_file  # Store the config filename
@@ -71,7 +72,6 @@ class Settings
           zone['holds'] = []
           if zone.find('hold_enabled', false)
             zone['holds'].push({
-              'name': '',
               'min_ms': 5000,
               'on': hold.find('on', []),
               'off': hold.find('off', []),
@@ -81,6 +81,15 @@ class Settings
         end
         if zone.contains('hold')
           zone.remove('hold')
+        end
+
+        # Holds are numbered by minimum duration, shortest first (HOLD_{zone}_1 ...).
+        # v2.0 hold names are dropped.
+        zone['holds'] = helpers.sort_by(zone['holds'], 'min_ms', 5000)
+        for hold : zone['holds']
+          if hold.contains('name')
+            hold.remove('name')
+          end
         end
       end
 

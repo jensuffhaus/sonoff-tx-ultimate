@@ -37,6 +37,21 @@ helpers.pluck = def (items, property)
   return result
 end
 
+# Returns a copy of items sorted by a property, ascending; equal values keep their order
+# Example: sort_by([{min:3}, {min:1}], 'min', 0) -> [{min:1}, {min:3}]
+helpers.sort_by = def (items, property, default)
+  var result = []
+  for item : items
+    var value = item.find(property, default)
+    var i = 0
+    while i < size(result) && result[i].find(property, default) <= value
+      i += 1
+    end
+    result.insert(i, item)
+  end
+  return result
+end
+
 # Flatten array of arrays and return unique values
 # Example: flatten_unique([[1,2], [2,3]]) -> [1,2,3]
 helpers.flatten_unique = def (arrays)

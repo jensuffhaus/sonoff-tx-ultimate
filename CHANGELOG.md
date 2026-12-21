@@ -1,5 +1,21 @@
 # Changelog
 
+## v2.1.0 (unreleased)
+
+### Breaking changes
+
+- **Hold events are numbered instead of named.** Holds now follow the same pattern as taps: `HOLD_{zone}_1` for the shortest hold of a zone, `HOLD_{zone}_2` for the next, and so on, ordered by minimum duration. The optional hold name is gone. v2.0 sent `HOLD_{zone}` for an unnamed hold and `HOLD_{zone}_{name}` for a named one; Home Assistant automations that use these must be switched to the numbered events. The old entities are removed automatically. Your holds are sorted by minimum duration the first time v2.1 loads the config.
+
+### New
+
+- **LED feedback while holding.** Each hold has its own LEDs and colour. They light up as soon as the hold is reached, so you can see which hold fires when you let go. With several hold levels, Tap LED Feedback decides whether the next level replaces or adds to the LEDs.
+
+### Improved
+
+- **Tapping and then holding runs both.** When a hold is reached during a tap sequence, the taps fire first, then the hold. Before, the hold cancelled the earlier taps, and a 5 second press on a channel without holds dropped them without any sign.
+- **LED feedback shows what will fire.** Tap and hold LEDs now follow Multi-Zone Behavior: with Best Match(es) only the best match lights up, and with Cancel (Ambiguous) nothing lights up while several zones match.
+- **New feedback LEDs work without a restart.** LEDs added to taps or holds on the Touch Zones or Multi-Touch page light up straight after saving.
+
 ## v2.0.0 (20 Dec 2026)
 
 ### Breaking changes

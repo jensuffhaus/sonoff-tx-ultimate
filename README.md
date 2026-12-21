@@ -155,6 +155,9 @@ The central hub. Implements the Tasmota `Driver` interface and orchestrates ever
 | `_do_press(channel)` | Finger landed: stop the tap window so it cannot expire while the finger is down |
 | `_do_release(channel, duration)` | Press released: hold if it reached the channel's shortest hold, otherwise a tap |
 | `_do_hold(channel, duration)` | Fire the matching hold of each zone on the channel |
+| `_hold_minimums(channel)`, `_hold_matches(channel, duration)` | Hold thresholds on a channel; holds that would fire for a duration, per `multi_zone_behavior` |
+| `_update_hold_feedback()` | Called every 50 ms: shows the LEDs of the hold that would fire if the finger were released now |
+| `_end_press()` | The open press ended: clear its hold LEDs and press state |
 | `_do_multi()` | Multi-touch: a tap on `MULTI_CHANNEL` (11) through `_track_tap` |
 | `_do_swipe_up/swipe_down(start, stop, duration)` | Handle swipes: relay actions, and an MQTT event with the swipe details |
 | `_track_tap(channel)` | Accumulate taps into a sequence, evaluate zone contention |
@@ -162,10 +165,12 @@ The central hub. Implements the Tasmota `Driver` interface and orchestrates ever
 | `_get_contending_zones()` | Filter tap-enabled zones (including the multi-touch zone) where all tapped channels match |
 | `_effective_max_taps(zones)` | Deepest tap depth across a set of zones |
 | `_arm_tap_timer()` | (Re)start the tap window using the native Tasmota timer `txu_tap` |
-| `_on_tap_timeout()` | Fire or cancel the sequence when the tap window expires |
+| `_complete_tap_sequence()` | End the sequence: fire the counted taps (or play the cancel animation), then reset. Runs when the tap window expires and when a hold starts |
+| `_tap_ambiguous()`, `_tap_matches()` | Taps that would fire now, per `multi_zone_behavior`; used for firing and LED feedback |
 | `_fire_tap_sequence()` | Apply `multi_zone_behavior` to the contending zones, fire their tap at the current count (relay actions + MQTT event); returns whether any fired |
 | `_cancel_tap_sequence(enter_cooldown)` | Reset tap state, optionally enter cooldown |
-| `_update_tap_leds()` | Update tap layer (replace or accumulate based on setting) |
+| `_update_tap_leds()` | Update tap layer with what would fire now (replace or accumulate based on setting) |
+| `_tap_led_mask()`, `_rebuild_tap_layer()` | Tap layer mask from all tap and hold LEDs; rebuilt after saving zones or multi-touch |
 | `_smart_toggle_relays(relays)` | Multi-relay toggle with configurable mode |
 | `_set_leds_from_power()` | Sync power layer with relay states |
 | `_update_relay_linked_segments()` | Relay → segment state sync |
@@ -182,7 +187,7 @@ The central hub. Implements the Tasmota `Driver` interface and orchestrates ever
 | `_cmd_cleanup(payload)` | `TxuCleanup [topic]` console command |
 | `_send_event(event_name, data)` | Fire a named MQTT event; `data` is an optional map of extra payload fields |
 | `_event_names()` | All event names of the current config; used for discovery and cleanup |
-| `_event_name_tap(zone, count)`, `_event_name_hold(zone, hold)`, `_event_name_multi(count)`, `_event_name_swipe_up()`, `_event_name_swipe_down()` | Build each event name; used both when firing and for discovery so the names always match |
+| `_event_name_tap(zone, count)`, `_event_name_hold(zone, count)`, `_event_name_multi(count)`, `_event_name_swipe_up()`, `_event_name_swipe_down()` | Build each event name; used both when firing and for discovery so the names always match |
 
 **Tap state variables:**
 
@@ -193,7 +198,7 @@ The central hub. Implements the Tasmota `Driver` interface and orchestrates ever
 | `tap_cooldown` | bool | Blocking state — ignore new taps |
 | `contending_zones` | list | Zones still in contention for current sequence |
 
-The tap window is not stored as a deadline. Each tap (re)starts a native Tasmota timer named `txu_tap`, and `_on_tap_timeout()` runs when it expires. The window measures the gap between presses: a finger landing (`_do_press`) removes the timer, so it cannot expire during the press. The press then ends with a tap or multi-touch, which re-arms the window, or with a hold or swipe, which cancels the sequence. If that closing frame were lost, the sequence would stay open until the next tap. Do not compare `tasmota.millis()` values for this: the counter goes negative after about 24.8 days of uptime, which previously stopped tap timeouts from ever firing (see Development Notes).
+The tap window is not stored as a deadline. Each tap (re)starts a native Tasmota timer named `txu_tap`, and `_complete_tap_sequence()` runs when it expires. The window measures the gap between presses: a finger landing (`_do_press`) removes the timer, so it cannot expire during the press. The press then ends with a tap or multi-touch, which re-arms the window, with a hold, which first completes the sequence, or with a swipe, which cancels it. If that closing frame were lost, the sequence would stay open until the next tap. Do not compare `tasmota.millis()` values for this: the counter goes negative after about 24.8 days of uptime, which previously stopped tap timeouts from ever firing (see Development Notes).
 
 ---
 
@@ -387,8 +392,8 @@ All settings live in `txultimate.json` on the device filesystem. The file is exc
     }
   ],
   "holds": [
-    {"name": "", "min_ms": 800, "on": [], "off": [], "toggle": [1]},
-    {"name": "long", "min_ms": 3000, "on": [], "off": [1, 2, 3, 4], "toggle": []}
+    {"min_ms": 800, "leds": [4, 21], "color": "#000800", "on": [], "off": [], "toggle": [1]},
+    {"min_ms": 3000, "leds": [4, 21], "color": "#080000", "on": [], "off": [1, 2, 3, 4], "toggle": []}
   ]
 }
 ```
@@ -396,8 +401,9 @@ All settings live in `txultimate.json` on the device filesystem. The file is exc
 - `channels` — hardware touch channels (1–10) that contribute to this zone
 - `taps` — sequential tap configs; index 0 = single tap, index 1 = double tap, etc.
 - Each tap has `leds` (LED feedback), `color`, and `on`/`off`/`toggle` relay lists
-- `holds` — long-press configs for any channel in this zone, used when `hold_enabled` is true. Each hold has a `name` (may be empty), `min_ms` (100–5000) and `on`/`off`/`toggle` relay lists. A hold applies from its `min_ms` up to the next hold's `min_ms`.
-- An old single `hold` block is converted on load into one unnamed hold with `min_ms: 5000`, which only the hardware hold reaches, so it fires as before. The new format is written on the next save.
+- `holds` — long-press configs for any channel in this zone, used when `hold_enabled` is true. Each hold has `min_ms` (100–5000), `leds` and `color` for feedback while holding, and `on`/`off`/`toggle` relay lists. A hold applies from its `min_ms` up to the next hold's `min_ms`.
+- Holds are kept sorted by `min_ms` (on load and on save), and a hold's position is its number in the event name: `HOLD_{zone}_1` is the shortest. A v2.0 `name` key is dropped on load.
+- An old single `hold` block is converted on load into one hold with `min_ms: 5000`, which only the hardware hold reaches, so it fires as before. The new format is written on the next save.
 
 ### Segment schema
 
@@ -462,9 +468,18 @@ On timeout:
 
 ### LED feedback
 
-`_update_tap_leds()` runs after each tap:
+`_update_tap_leds()` runs after each tap. It shows the LEDs of `_tap_matches()`, the taps that would fire if the sequence ended now, so the feedback follows `multi_zone_behavior`: all contending zones for `fire-all`, the smallest for `best-match`, and nothing while the sequence is ambiguous under `cancel`.
 - **replace mode** — clear tap layer, show only current depth's LEDs
 - **accumulate mode** — add current depth's LEDs without clearing; previous taps stay lit
+
+### Hold LED feedback
+
+`_do_press()` stores the landing channel, time and `_hold_minimums(channel)`. `every_50ms()` calls `_update_hold_feedback()`, which returns straight away while no finger is down. During a press it finds the highest hold minimum reached (`now - press_start`), and only acts when that changes:
+
+1. When the first hold minimum is reached, `_complete_tap_sequence()` fires any pending taps, so a tap sequence followed by a hold runs both: taps first, then the hold.
+2. It shows the LEDs of `_hold_matches()` for that minimum, following `multi_zone_behavior` like taps (nothing while ambiguous under `cancel`). `tap_led_mode` applies too: `replace` shows only the current hold level, `accumulate` keeps the lower levels lit.
+
+Before the first minimum nothing changes, so any tap LEDs stay. Every handler that ends a press (release, hardware hold, multi-touch, swipe) calls `_end_press()`, which clears the hold LEDs. `_do_hold()` also calls `_complete_tap_sequence()`, which covers holds the 50 ms check did not catch, for example the hardware hold on a channel without holds. A slow swipe can show hold LEDs for a moment, because the touch controller reports nothing while the finger moves; the swipe frame clears them.
 
 ### Hold gesture
 
@@ -543,7 +558,7 @@ Each touch event is published as a separate MQTT event entity via HA MQTT discov
 - **State topic:** `txu/{device_topic}/event/{event_name}`
 - **Payload:** `{"event_type": "fired"}`, plus swipe details for swipe events (not retained)
 
-Event names are built from zone config: `TAP_{zone_name}_{depth}`, `HOLD_{zone_name}` for an unnamed hold or `HOLD_{zone_name}_{hold_name}` for a named one, plus `MULTI_{depth}`, `SWIPE_UP`, `SWIPE_DOWN`. Spaces in names become underscores.
+Event names are built from zone config: `TAP_{zone_name}_{depth}`, `HOLD_{zone_name}_{number}` (holds numbered by minimum duration, shortest first), plus `MULTI_{depth}`, `SWIPE_UP`, `SWIPE_DOWN`. Spaces in names become underscores.
 
 Swipe events add the swipe details, which HA exposes as attributes of the event entity:
 
@@ -687,7 +702,7 @@ This re-runs `autoexec.be` and reinitialises the full driver stack. Useful durin
 ## Known Limitations
 
 - **Segment animations expire.** An animated segment runs with a 999999 ms duration (about 16.7 minutes). The layer is then cleared, but the segment still reports ON until it is toggled off and on.
-- **Zone and power-LED edits need a restart for new LEDs.** The tap and power layer masks are built once at start-up. Changes made on the Touch Zones page apply to tap actions and HA event entities immediately, but new LEDs light only after `BrRestart`.
+- **Power-LED edits need a restart for new LEDs.** The power layer mask is built once at start-up, so new relay status LEDs light only after `BrRestart`. The tap layer is rebuilt when Touch Zones or Multi-Touch is saved.
 - **Segment state is not persisted.** All segments start OFF at boot, except relay-linked segments, which follow their relays. Colors set from Home Assistant or the dashboard sliders live in memory only.
 - **Touch frame parsing is lenient.** `poll()` ignores a read that does not start with `AA55`, so a frame split across reads is lost. `_parse_message` checks the frame length but not the CRC.
 - **A zone with `tap_enabled` and an empty `taps` list never fires.**
@@ -716,7 +731,7 @@ Segment colors are stored internally as HSV `{h: 0–360, s: 0–100, v: 0–100
 
 ### Tap layer mask
 
-At init, the tap layer is created with a mask covering only the LEDs referenced by any zone's tap configs. This prevents the tap layer from writing to LEDs outside its intended scope. The mask is built once in `init()`, so LEDs added to a zone later (through the Touch Zones page) do not light for tap feedback until `BrRestart`. The power layer mask is built the same way.
+The tap layer is created with a mask covering only the LEDs referenced by tap and hold configs, including multi-touch taps (`_tap_led_mask()`). This prevents the tap layer from writing to LEDs outside its intended scope. Saving Touch Zones or Multi-Touch calls `_rebuild_tap_layer()`, which removes the layer and creates it again with the new mask, so new feedback LEDs work without a restart. It also resets any open tap sequence. The power layer mask is built once in `init()`.
 
 ### Timing
 

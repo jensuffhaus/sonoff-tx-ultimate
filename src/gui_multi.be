@@ -156,6 +156,7 @@ class GUIMulti
 
       if self.config.save()
         self.config.reload()
+        self.txu._rebuild_tap_layer()
         self.txu._publish_discovery()
         webserver.redirect("/txumulti?saved=1")
         webserver.content_stop()

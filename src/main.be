@@ -41,6 +41,11 @@ class TXUltimate : Driver
   var tap_cooldown
   var contending_zones       # zones still in contention this sequence
 
+  var press_channel          # channel of the finger that is down, nil when no press is open
+  var press_start            # tasmota.millis() when that finger landed
+  var press_holds            # sorted hold minimums (ms) that apply to press_channel
+  var hold_active_ms         # highest hold minimum the open press reached, nil if none yet
+
   var cleanup_running        # true while an HA discovery cleanup is collecting configs
 
   def init(tx, rx)
@@ -73,15 +78,6 @@ class TXUltimate : Driver
 
     var power_mask = helpers.flatten_unique(helpers.pluck(self.config.power_relays, 'leds'))
 
-    # Build tap LED mask from all LEDs referenced across tap-enabled zones
-    var tap_led_lists = []
-    for zone : self.config.zones + [self._multi_zone()]
-      for tap : zone.find('taps', [])
-        tap_led_lists.push(tap.find('leds', []))
-      end
-    end
-    var tap_mask = helpers.flatten_unique(tap_led_lists)
-
     self.layer_background = self.renderer.create_layer("background", 0, nil)
 
     # Initialize segments without relay association
@@ -112,7 +108,7 @@ class TXUltimate : Driver
     end
 
     self.layer_power = self.renderer.create_layer("power", 30, power_mask)
-    self.layer_tap = self.renderer.create_layer("tap", 100, tap_mask)
+    self.layer_tap = self.renderer.create_layer("tap", 100, self._tap_led_mask())
     self.layer_effects = self.renderer.create_layer("effects", 200, nil)
 
     self.renderer.clear_layer(self.layer_background, self.config.led_background_color)
@@ -121,6 +117,11 @@ class TXUltimate : Driver
     self.sequential_tap_channels = []
     self.tap_cooldown = false
     self.contending_zones = []
+
+    self.press_channel = nil
+    self.press_start = nil
+    self.press_holds = []
+    self.hold_active_ms = nil
 
     # for i:0..size(self.config.power_relays)-1
     #     var relay_config = self.config.power_relays[i]
@@ -154,6 +155,7 @@ class TXUltimate : Driver
 
   def every_50ms()
     self.touch.poll()
+    self._update_hold_feedback()
 
     # Render handles animation updates and LED output
     self.renderer.render()
@@ -280,53 +282,130 @@ class TXUltimate : Driver
 
   def _do_press(channel)
     tasmota.remove_timer("txu_tap")
+    self._end_press()
+    self.press_channel = channel
+    self.press_start = tasmota.millis()
+    self.press_holds = self._hold_minimums(channel)
   end
 
   def _do_release(channel, duration)
-    if duration != nil
-      var shortest_hold = nil
-      for zone : self.config.zones
-        if zone.find('hold_enabled', false) && helpers.contains(zone.find('channels', []), channel)
-          for hold : zone.find('holds', [])
-            var min_ms = hold.find('min_ms', self.HARDWARE_HOLD_MS)
-            if shortest_hold == nil || min_ms < shortest_hold
-              shortest_hold = min_ms
-            end
-          end
-        end
-      end
-      if shortest_hold != nil && duration >= shortest_hold
-        self._do_hold(channel, duration)
-        return
-      end
+    self._end_press()
+    var mins = self._hold_minimums(channel)
+    if duration != nil && size(mins) > 0 && duration >= mins[0]
+      self._do_hold(channel, duration)
+      return
     end
     self._track_tap(channel)
   end
 
   def _do_hold(channel, duration)
-    self._cancel_tap_sequence(false)
+    self._end_press()
+    # Taps before the hold fire first; nothing happens if the hold feedback already did this
+    self._complete_tap_sequence()
 
-    var matches = []  # [zone, hold] pairs
-    for zone : self.config.zones
-      if zone.find('hold_enabled', false) && helpers.contains(zone.find('channels', []), channel)
-        var best = nil
-        for hold : zone.find('holds', [])
-          var min_ms = hold.find('min_ms', self.HARDWARE_HOLD_MS)
-          if min_ms <= duration && (best == nil || min_ms > best.find('min_ms', self.HARDWARE_HOLD_MS))
-            best = hold
-          end
-        end
-        if best != nil
-          matches.push([zone, best])
-        end
-      end
-    end
-
+    var matches = self._hold_matches(channel, duration)
     if size(matches) == 0
       return
     end
 
-    # best-match: keep the holds with the highest minimum, then the zones with the fewest channels
+    if size(matches) > 1 && self.config.multi_zone_behavior == 'cancel'
+      self._play_cancel_animation()
+      return
+    end
+
+    self._do_buzzer()
+    var setoption114 = tasmota.get_option(114)
+
+    for match : matches
+      var hold = match[1]
+      if !setoption114
+        self._apply_relay_actions(
+          hold.find('on', []),
+          hold.find('off', []),
+          hold.find('toggle', [])
+        )
+      end
+      self._send_event(self._event_name_hold(match[0], match[2]))
+    end
+  end
+
+  def _do_multi()
+    self._end_press()
+    self._track_tap(self.MULTI_CHANNEL)
+  end
+
+  def _do_swipe_up(start, stop, duration)
+    self._end_press()
+    self._cancel_tap_sequence(false)
+    self._apply_relay_actions(
+      self.config.swipe_up_on_relays,
+      self.config.swipe_up_off_relays,
+      self.config.swipe_up_toggle_relays
+    )
+    var data = {'start': start, 'stop': stop, 'length': start - stop + 1}
+    if duration != nil
+      data['duration'] = duration
+    end
+    self._send_event(self._event_name_swipe_up(), data)
+  end
+
+  def _do_swipe_down(start, stop, duration)
+    self._end_press()
+    self._cancel_tap_sequence(false)
+    self._apply_relay_actions(
+      self.config.swipe_down_on_relays,
+      self.config.swipe_down_off_relays,
+      self.config.swipe_down_toggle_relays
+    )
+    var data = {'start': start, 'stop': stop, 'length': stop - start + 1}
+    if duration != nil
+      data['duration'] = duration
+    end
+    self._send_event(self._event_name_swipe_down(), data)
+  end
+
+  # Sorted, distinct hold minimums (ms) of the hold-enabled zones on a channel
+  def _hold_minimums(channel)
+    var mins = []
+    for zone : self.config.zones
+      if zone.find('hold_enabled', false) && helpers.contains(zone.find('channels', []), channel)
+        for hold : zone.find('holds', [])
+          var min_ms = hold.find('min_ms', self.HARDWARE_HOLD_MS)
+          if !helpers.contains(mins, min_ms)
+            var i = 0
+            while i < size(mins) && mins[i] < min_ms
+              i += 1
+            end
+            mins.insert(i, min_ms)
+          end
+        end
+      end
+    end
+    return mins
+  end
+
+  # Holds that would fire for a press of this duration: [[zone, hold], ...]. Each zone
+  # offers its hold with the highest minimum reached; best-match then keeps the highest
+  # minimum, then the fewest channels. 'cancel' is left to the caller.
+  def _hold_matches(channel, duration)
+    var matches = []
+    for zone : self.config.zones
+      if zone.find('hold_enabled', false) && helpers.contains(zone.find('channels', []), channel)
+        # Holds are sorted by min_ms, so the last one reached is the best, and its
+        # position is its number
+        var best = nil
+        var holds = zone.find('holds', [])
+        for i:0..size(holds)-1
+          if holds[i].find('min_ms', self.HARDWARE_HOLD_MS) <= duration
+            best = [zone, holds[i], i + 1]
+          end
+        end
+        if best != nil
+          matches.push(best)
+        end
+      end
+    end
+
     if self.config.multi_zone_behavior == 'best-match'
       var best = []
       for match : matches
@@ -346,59 +425,57 @@ class TXUltimate : Driver
       end
       matches = best
     end
+    return matches
+  end
 
-    # Apply multi_zone_behavior
-    if size(matches) > 1 && self.config.multi_zone_behavior == 'cancel'
-      self._play_cancel_animation()
+  # Called every 50 ms. While a finger is down, shows the LEDs of the hold that would fire
+  # if it were released now. When the first hold becomes active, the pending taps fire first.
+  def _update_hold_feedback()
+    if self.press_channel == nil || size(self.press_holds) == 0
       return
     end
 
-    self._do_buzzer()
-    var setoption114 = tasmota.get_option(114)
-
-    for match : matches
-      var hold = match[1]
-      if !setoption114
-        self._apply_relay_actions(
-          hold.find('on', []),
-          hold.find('off', []),
-          hold.find('toggle', [])
-        )
+    var duration = tasmota.millis() - self.press_start  # stays correct across the millis() wrap
+    var reached = nil
+    for min_ms : self.press_holds
+      if duration < min_ms
+        break
       end
-      self._send_event(self._event_name_hold(match[0], hold))
+      reached = min_ms
+    end
+    if reached == nil || reached == self.hold_active_ms
+      return
+    end
+
+    if self.hold_active_ms == nil
+      self._complete_tap_sequence()
+    end
+    self.hold_active_ms = reached
+
+    if self.config.tap_led_mode != 'accumulate'
+      self.renderer.clear_layer(self.layer_tap, '')
+    end
+    var matches = self._hold_matches(self.press_channel, reached)
+    if size(matches) > 1 && self.config.multi_zone_behavior == 'cancel'
+      return  # ambiguous: nothing would fire, so nothing is shown
+    end
+    for match : matches
+      var leds = match[1].find('leds', [])
+      if size(leds) > 0
+        self.renderer.set_layer(self.layer_tap, leds, match[1].find('color', '#080800'))
+      end
     end
   end
 
-  def _do_multi()
-    self._track_tap(self.MULTI_CHANNEL)
-  end
-
-  def _do_swipe_up(start, stop, duration)
-    self._cancel_tap_sequence(false)
-    self._apply_relay_actions(
-      self.config.swipe_up_on_relays,
-      self.config.swipe_up_off_relays,
-      self.config.swipe_up_toggle_relays
-    )
-    var data = {'start': start, 'stop': stop, 'length': start - stop + 1}
-    if duration != nil
-      data['duration'] = duration
+  # The open press ended (release, hold, multi-touch or swipe): clear its hold LEDs
+  def _end_press()
+    if self.hold_active_ms != nil
+      self.renderer.clear_layer(self.layer_tap, '')
     end
-    self._send_event(self._event_name_swipe_up(), data)
-  end
-
-  def _do_swipe_down(start, stop, duration)
-    self._cancel_tap_sequence(false)
-    self._apply_relay_actions(
-      self.config.swipe_down_on_relays,
-      self.config.swipe_down_off_relays,
-      self.config.swipe_down_toggle_relays
-    )
-    var data = {'start': start, 'stop': stop, 'length': stop - start + 1}
-    if duration != nil
-      data['duration'] = duration
-    end
-    self._send_event(self._event_name_swipe_down(), data)
+    self.press_channel = nil
+    self.press_start = nil
+    self.press_holds = []
+    self.hold_active_ms = nil
   end
 
 
@@ -508,27 +585,55 @@ class TXUltimate : Driver
 
   def _arm_tap_timer()
     tasmota.remove_timer("txu_tap")
-    tasmota.set_timer(self.config.tap_window, /-> self._on_tap_timeout(), "txu_tap")
+    tasmota.set_timer(self.config.tap_window, /-> self._complete_tap_sequence(), "txu_tap")
   end
 
-  def _on_tap_timeout()
-    if self.tap_cooldown
-      # Cooldown window expired — reset state
-      self._cancel_tap_sequence(false)
-    else
-      # Window expired: resolve the sequence
-      if self.tap_count > 0
-        if size(self.contending_zones) > 0
-          var fired = self._fire_tap_sequence()
-          if !fired
-            self._play_cancel_animation()
-          end
-        else
-          self._play_cancel_animation()
+  # End the tap sequence: fire the taps counted so far (or play the cancel animation if
+  # nothing fires), then reset. Runs when the tap window expires and when a hold starts.
+  # A cooldown just ends; with no taps pending nothing fires.
+  def _complete_tap_sequence()
+    if !self.tap_cooldown && self.tap_count > 0
+      if !self._fire_tap_sequence()
+        self._play_cancel_animation()
+      end
+    end
+    self._cancel_tap_sequence(false)
+  end
+
+  # True when several zones still contend and multi_zone_behavior is 'cancel'
+  def _tap_ambiguous()
+    return size(self.contending_zones) > 1 && self.config.multi_zone_behavior == 'cancel'
+  end
+
+  # Taps that would fire for the current count: [[zone, tap], ...]. Zones without a tap
+  # at this count are left out; best-match keeps those with the fewest channels.
+  # 'cancel' is left to the caller (_tap_ambiguous).
+  def _tap_matches()
+    var depth_idx = self.tap_count - 1  # 0-indexed
+    var matches = []
+    if depth_idx < 0
+      return matches
+    end
+    for zone : self.contending_zones
+      var zone_taps = zone.find('taps', [])
+      if depth_idx < size(zone_taps)
+        matches.push([zone, zone_taps[depth_idx]])
+      end
+    end
+
+    if self.config.multi_zone_behavior == 'best-match'
+      var best = []
+      for match : matches
+        var n = size(match[0].find('channels', []))
+        if size(best) == 0 || n < size(best[0][0].find('channels', []))
+          best = [match]
+        elif n == size(best[0][0].find('channels', []))
+          best.push(match)
         end
       end
-      self._cancel_tap_sequence(false)
+      matches = best
     end
+    return matches
   end
 
   def _fire_tap_sequence()
@@ -536,59 +641,34 @@ class TXUltimate : Driver
       return false
     end
 
-    # If multiple zones remain and behavior is 'cancel', treat as ambiguous
-    if size(self.contending_zones) > 1 && self.config.multi_zone_behavior == 'cancel'
+    if self._tap_ambiguous()
       self._play_cancel_animation()
       return false
     end
 
-    var zones = self.contending_zones
-    var depth_idx = self.tap_count - 1  # 0-indexed
-
-    # best-match: of the zones with a tap at this count, fire those with the fewest channels
-    if self.config.multi_zone_behavior == 'best-match'
-      var best = []
-      for zone : zones
-        if depth_idx < size(zone.find('taps', []))
-          var n = size(zone.find('channels', []))
-          if size(best) == 0 || n < size(best[0].find('channels', []))
-            best = [zone]
-          elif n == size(best[0].find('channels', []))
-            best.push(zone)
-          end
-        end
-      end
-      zones = best
-    end
-
-    # fire-all (default), best-match or single zone: fire the remaining zones
     self._do_buzzer()
-
-    var any_fired = false
     var setoption114 = tasmota.get_option(114)
+    var matches = self._tap_matches()
 
-    for zone : zones
-      var zone_taps = zone.find('taps', [])
-      if depth_idx < size(zone_taps)
-        var tap_config = zone_taps[depth_idx]
-        var on_relays = tap_config.find('on', [])
-        var off_relays = tap_config.find('off', [])
-        var toggle_relays = tap_config.find('toggle', [])
+    for match : matches
+      var zone = match[0]
+      var tap_config = match[1]
+      if !setoption114
+        self._apply_relay_actions(
+          tap_config.find('on', []),
+          tap_config.find('off', []),
+          tap_config.find('toggle', [])
+        )
+      end
 
-        if !setoption114
-          self._apply_relay_actions(on_relays, off_relays, toggle_relays)
-        end
-
-        if zone.find('multi', false)
-          self._send_event(self._event_name_multi(self.tap_count))
-        else
-          self._send_event(self._event_name_tap(zone, self.tap_count))
-        end
-        any_fired = true
+      if zone.find('multi', false)
+        self._send_event(self._event_name_multi(self.tap_count))
+      else
+        self._send_event(self._event_name_tap(zone, self.tap_count))
       end
     end
 
-    return any_fired
+    return size(matches) > 0
   end
 
   def _cancel_tap_sequence(enter_cooldown)
@@ -620,19 +700,39 @@ class TXUltimate : Driver
       self.renderer.clear_layer(self.layer_tap, '')
     end
 
-    var depth_idx = self.tap_count - 1  # 0-indexed
-
-    for zone : self.contending_zones
-      var zone_taps = zone.find('taps', [])
-      if depth_idx < size(zone_taps)
-        var tap = zone_taps[depth_idx]
-        var leds = tap.find('leds', [])
-        var color = tap.find('color', '#080800')
-        if size(leds) > 0
-          self.renderer.set_layer(self.layer_tap, leds, color)
-        end
+    # Show what would fire if the sequence ended now
+    if self._tap_ambiguous()
+      return
+    end
+    for match : self._tap_matches()
+      var leds = match[1].find('leds', [])
+      if size(leds) > 0
+        self.renderer.set_layer(self.layer_tap, leds, match[1].find('color', '#080800'))
       end
     end
+  end
+
+  # All LEDs used for tap and hold feedback, including multi-touch taps
+  def _tap_led_mask()
+    var lists = []
+    for zone : self.config.zones + [self._multi_zone()]
+      for tap : zone.find('taps', [])
+        lists.push(tap.find('leds', []))
+      end
+      for hold : zone.find('holds', [])
+        lists.push(hold.find('leds', []))
+      end
+    end
+    return helpers.flatten_unique(lists)
+  end
+
+  # Rebuild the tap layer after a zone or multi-touch change, so new feedback LEDs work
+  # without a restart. Any open sequence or hold feedback is reset.
+  def _rebuild_tap_layer()
+    self._end_press()
+    self._cancel_tap_sequence(false)
+    self.renderer.remove_layer(self.layer_tap)
+    self.layer_tap = self.renderer.create_layer("tap", 100, self._tap_led_mask())
   end
 
 
@@ -1161,8 +1261,8 @@ class TXUltimate : Driver
         end
       end
       if zone.find('hold_enabled', false)
-        for hold : zone.find('holds', [])
-          event_names.push(self._event_name_hold(zone, hold))
+        for i:0..size(zone.find('holds', []))-1
+          event_names.push(self._event_name_hold(zone, i + 1))
         end
       end
     end
@@ -1179,12 +1279,9 @@ class TXUltimate : Driver
     return helpers.sanitize_topic(f"TAP_{zone['name']}_{count}")
   end
 
-  def _event_name_hold(zone, hold)
-    var name = hold.find('name', '')
-    if name == nil || name == ''
-      return helpers.sanitize_topic(f"HOLD_{zone['name']}")
-    end
-    return helpers.sanitize_topic(f"HOLD_{zone['name']}_{name}")
+  # count: position in the zone's holds, which are sorted by min_ms (1 = shortest)
+  def _event_name_hold(zone, count)
+    return helpers.sanitize_topic(f"HOLD_{zone['name']}_{count}")
   end
 
   def _event_name_multi(count)
