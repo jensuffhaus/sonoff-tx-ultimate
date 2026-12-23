@@ -309,7 +309,7 @@ Multi-layer LED compositor. Each layer holds an array of `led_count` hex color s
 | Method | Description |
 |---|---|
 | `create_layer(name, priority, mask)` | Create a named layer, optionally masked to specific LEDs |
-| `set_layer(id, leds, color)` | Write a color to specific LEDs on a layer |
+| `set_layer(id, leds, color)` | Write a color to specific LEDs on a layer. A negative LED number `-n` clears LED n in the layer instead, so it shows what the layers below show |
 | `clear_layer(id, color)` | Clear all (or masked) LEDs on a layer |
 | `animate_layer(id, callback, duration, fast_loop)` | Start an animation on a layer |
 | `stop_layer_animation(id)` | Stop and clear an animation |
@@ -351,6 +351,7 @@ All settings live in `txultimate.json` on the device filesystem. The file is exc
 | `multi_zone_behavior` | string | `"fire-all"` | What to do when multiple zones remain at resolution |
 | `tap_window` | int | `700` | Milliseconds to accumulate taps before resolving |
 | `tap_led_mode` | string | `"replace"` | LED feedback mode: `replace` or `accumulate` |
+| `buzzer_enabled` | bool | `true` | `false` silences every beep; `_do_buzzer()` then skips the Tasmota `Buzzer` command |
 | `smart_toggle_mode` | string | `"any_off_all_on"` | Multi-relay toggle logic |
 | `animation_presets` | array | `[]` | Named animation preset definitions |
 | `power_relays` | array | `[]` | Relay → LED indicator mapping |
@@ -405,7 +406,7 @@ All settings live in `txultimate.json` on the device filesystem. The file is exc
 - `channels` — hardware touch channels (1–10) that contribute to this zone
 - `event_mode` — `separate` (default): one event per tap and hold, `TAP_{zone}_1`, `HOLD_{zone}_1` and so on. `combined`: one `TAP_{zone}` and one `HOLD_{zone}` event, told apart by the `count` attribute
 - `taps` — sequential tap configs; index 0 = single tap, index 1 = double tap, etc.
-- Each tap has `leds` (LED feedback), `color`, and `on`/`off`/`toggle` relay lists. Optional `immediate: true` fires the tap as soon as its count is reached, without ending the sequence.
+- Each tap has `leds` (LED feedback, see below), `color`, and `on`/`off`/`toggle` relay lists. Optional `immediate: true` fires the tap as soon as its count is reached, without ending the sequence.
 - `holds` — long-press configs for any channel in this zone, used when `hold_enabled` is true. Each hold has `min_ms` (100–5000), `leds` and `color` for feedback while holding, and `on`/`off`/`toggle` relay lists. A hold applies from its `min_ms` up to the next hold's `min_ms`. Optional `immediate: true` fires the hold as soon as its `min_ms` is reached, while the finger is still down.
 - Holds are kept sorted by `min_ms` (on load and on save), and a hold's position is its number in the event name: `HOLD_{zone}_1` is the shortest. A v2.0 `name` key is dropped on load.
 - An old single `hold` block is converted on load into one hold with `min_ms: 5000`, which only the hardware hold reaches, so it fires as before. The new format is written on the next save.
@@ -480,6 +481,7 @@ On timeout:
 `_update_tap_leds()` runs after each tap. It shows the LEDs of `_tap_matches()`, the taps that would fire if the sequence ended now, so the feedback follows `multi_zone_behavior`: all contending zones for `fire-all`, the smallest for `best-match`, and nothing while the sequence is ambiguous under `cancel`.
 - **replace mode** — clear tap layer, show only current depth's LEDs
 - **accumulate mode** — add current depth's LEDs without clearing; previous taps stay lit
+- **LED numbers** — in a tap's or hold's `leds`, `n` lights LED n in the item's color and `-n` turns LED n off (`Renderer.set_layer` treats a negative LED number as "clear this LED in the layer", so it works for every layer). A negative number takes back an LED an earlier level lit, so in accumulate mode a hold can shrink a bar: `[17,18,19,-16]`. In replace mode the layer is cleared first, so negative numbers have no effect, and a list that names every LED to keep lit looks the same in both modes. "Off" means the feedback layer no longer covers the LED, so it shows whatever the layers below show.
 
 ### Hold LED feedback
 

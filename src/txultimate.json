@@ -1,6 +1,7 @@
 {
 	"led_background_color": "#000000",
 	"startup_animation": "startup_spin",
+	"buzzer_enabled": true,
 	"max_tap_behavior": "fire-restart",
 	"multi_zone_behavior": "fire-all",
 	"tap_led_mode": "replace",

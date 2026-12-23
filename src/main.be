@@ -853,7 +853,9 @@ class TXUltimate : Driver
   end
 
   def _do_buzzer(value, trigger, msg)
-    tasmota.cmd('Buzzer')
+    if self.config.buzzer_enabled
+      tasmota.cmd('Buzzer')
+    end
   end
 
   def _play_startup_animation()

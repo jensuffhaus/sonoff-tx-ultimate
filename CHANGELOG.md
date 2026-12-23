@@ -10,6 +10,8 @@
 ### New
 
 - **LED feedback while holding.** Each hold has its own LEDs and colour. They light up as soon as the hold is reached, so you can see which hold fires when you let go. With several hold levels, Tap LED Feedback decides whether the next level replaces or adds to the LEDs.
+- **Turning LEDs off.** A tap's or hold's LED list can contain negative numbers: `-16` turns LED 16 off. With Tap LED Feedback set to Accumulate, a level can take back LEDs that an earlier level lit, for example to show a bar that shrinks while you hold to dim down.
+- **Buzzer setting.** Basic Settings has a Buzzer checkbox. Clear it to silence every beep from the switch.
 - **Event details.** Tap, hold and multi-touch events send their number as a `count` attribute. Holds also send `min_ms` and the press `duration`.
 - **Fire Immediately.** Taps, multi-touch taps and holds can fire straight away instead of at the end. A marked tap fires as soon as it is made, and the sequence continues until the tap window ends. A marked hold fires as soon as its minimum is reached, while the finger is still down; the press ends when you let go.
 - **HA Dimmer Blueprints page.** A new page with Home Assistant dimmer blueprints for this switch: the swipe dimmer (moved here from the Swipes page), a tap dimmer and a hold dimmer, where you pick the zone in the automation, and a multi-touch dimmer. The new dimmers step the brightness up or down from where it is, or set a level per count. With holds marked Fire Immediately, the light dims while you hold. To dim both ways, use two zones and an automation for each, with opposite directions. The blueprints follow each zone's Event Mode and Fire Immediately marks at import time.

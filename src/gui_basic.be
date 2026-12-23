@@ -66,6 +66,9 @@ class GUIBasic
     end
     webserver.content_send("</select></p>")
 
+    # Buzzer
+    webserver.content_send("<p><b>Buzzer:</b><br><label><input type='checkbox' name='buzzer' value='1'" + (self.config.buzzer_enabled ? " checked" : "") + "> Enabled</label></p>")
+
     # Smart Toggle Mode
     webserver.content_send("<p><b>Smart Toggle Mode:</b><br>")
     webserver.content_send("<select name='smart_toggle_mode'>")
@@ -186,6 +189,9 @@ class GUIBasic
       if webserver.has_arg("smart_toggle_mode")
         self.config.smart_toggle_mode = webserver.arg("smart_toggle_mode")
       end
+
+      # Checkbox: sent only when ticked
+      self.config.buzzer_enabled = webserver.has_arg("buzzer")
 
       if webserver.has_arg("tap_window")
         self.config.tap_window = int(webserver.arg("tap_window"))

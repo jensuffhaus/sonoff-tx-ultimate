@@ -51,7 +51,7 @@ Navigation is available on every page:
 | Page | Purpose |
 |---|---|
 | **TX Ultimate** | Dashboard — segment toggles, color sliders, tap/gesture simulation |
-| **Basic Settings** | Hardware variant, background color, startup animation, relay toggle mode, tap settings |
+| **Basic Settings** | Hardware variant, background color, startup animation, buzzer, relay toggle mode, tap settings |
 | **Touch Zones** | Define touch zones — which channels they cover, tap sequences, hold actions |
 | **Multi-Touch** | Configure single, double, triple … multi-touch taps |
 | **Swipes** | Configure swipe up and swipe down relay actions |
@@ -76,6 +76,10 @@ The color displayed on all LEDs not claimed by any active layer. Defaults to bla
 ### Startup Animation
 
 Choose an animation preset to play once on boot. Select **None** to start with LEDs immediately in their idle state.
+
+### Buzzer
+
+Tick **Enabled** to let the switch beep, or clear it to keep the switch silent. The setting covers every beep: taps, holds, multi-touch and the one at startup. It does not change the buzzer settings in Tasmota itself.
 
 ### Smart Toggle Mode
 
@@ -155,7 +159,7 @@ Each zone has:
 Add one tap entry per tap depth. The first entry is single-tap, the second is double-tap, and so on.
 
 Each tap entry has:
-- **LEDs** — comma-separated LED numbers to light up as feedback when this tap is registered
+- **LEDs** — comma-separated LED numbers to light up as feedback when this tap is registered. A negative number turns that LED off again, see [Turning LEDs off](#turning-leds-off).
 - **Color** — the feedback color for those LEDs
 - **On / Off / Toggle** — which relays to control when this tap fires
 - **Fire Immediately** — fire this tap as soon as you make it, instead of when the tap window ends. You can keep tapping: with Tap 1 and Tap 2 both marked, a double tap fires Tap 1 on the first touch and Tap 2 on the second. Taps that are not marked still wait for the window. A tap that fired cannot be taken back, even if a later tap cancels the sequence.
@@ -169,7 +173,7 @@ Visible when **Hold** is checked. Add one hold entry for each press length you w
 Each hold entry has:
 
 - **Minimum Duration** — how long, in milliseconds, the finger must stay on the panel (100–5000). A hold applies from its minimum up to the next hold's minimum.
-- **LEDs** and **Color** — feedback while you hold: these LEDs light up as soon as this hold is reached, so you can see which hold fires when you let go.
+- **LEDs** and **Color** — feedback while you hold: these LEDs light up as soon as this hold is reached, so you can see which hold fires when you let go. A negative number turns that LED off again, see [Turning LEDs off](#turning-leds-off).
 - **On / Off / Toggle** — which relays to control when this hold fires.
 - **Fire Immediately** — fire this hold as soon as its minimum is reached, without waiting for you to let go. Keep holding to reach the next hold; if it is marked too, it fires when reached, otherwise when you let go. A hold that fired does not fire again when you let go.
 
@@ -188,6 +192,20 @@ LEDs while holding:
 - When a longer hold is reached, its LEDs replace or add to the first ones, depending on **Tap LED Feedback**.
 - The LEDs go out when you let go and the hold fires.
 - A slow swipe can show hold LEDs for a moment, because the panel cannot tell a still finger from a slowly moving one. Nothing fires; the LEDs go out when the swipe ends.
+
+#### Turning LEDs off
+
+In the **LEDs** field of a tap or hold, a number with a minus sign turns that LED off: `-16` turns LED 16 off, and `17,18,-16` lights LEDs 17 and 18 and turns 16 off. Use it with **Tap LED Feedback** set to **Accumulate**, where each level draws over the one before it, so a level can take back an LED that an earlier level lit.
+
+Example, a bar that shrinks while you hold to dim down. The bar is LEDs 16 to 23, with a hold for each LED:
+
+| Hold | LEDs |
+|---|---|
+| Hold 1 | `16,17,18,19,20,21,22,23` |
+| Hold 2 | `17,18,19,20,21,22,23,-16` |
+| Hold 3 | `18,19,20,21,22,23,-17` |
+
+A level that only lists its minus numbers, like `-16`, also works with Accumulate. With **Replace** the LEDs are cleared before each level, so minus numbers do nothing there, and a list that names every LED to keep lit looks the same in both modes. A turned-off LED shows what is underneath again, such as a segment color or the background color.
 
 ### Applying zone changes
 

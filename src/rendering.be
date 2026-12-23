@@ -68,14 +68,20 @@ class Renderer
     end
 
     for i:0..size(leds)-1
-      var led_idx = leds[i] - 1
+      var led = leds[i]
+      var led_color = color
+      if led < 0  # -n turns LED n off in this layer
+        led = -led
+        led_color = ''
+      end
+      var led_idx = led - 1
       if led_idx >= 0 && led_idx < self.led_count
         if layer['mask'] != nil
-          if self._led_in_mask(leds[i], layer['mask'])
-            layer['leds'][led_idx] = color
+          if self._led_in_mask(led, layer['mask'])
+            layer['leds'][led_idx] = led_color
           end
         else
-          layer['leds'][led_idx] = color
+          layer['leds'][led_idx] = led_color
         end
       end
     end

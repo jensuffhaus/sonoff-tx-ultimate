@@ -15,6 +15,7 @@ class Settings
   var multi_zone_behavior
   var tap_led_mode
   var smart_toggle_mode
+  var buzzer_enabled
   var animation_presets
   var power_relays
   var segments
@@ -56,6 +57,7 @@ class Settings
       self.tap_led_mode = config.find('tap_led_mode', 'replace')
       var stm = config.find('smart_toggle_mode', 'any_off_all_on')
       self.smart_toggle_mode = (stm != nil) ? stm : 'any_off_all_on'
+      self.buzzer_enabled = config.find('buzzer_enabled', true)
 
       self.animation_presets = config.find('animation_presets', [])
       self.power_relays = config.find('power_relays', [])
@@ -140,6 +142,7 @@ class Settings
     self.multi_zone_behavior = 'fire-all'
     self.tap_led_mode = 'replace'
     self.smart_toggle_mode = 'any_off_all_on'
+    self.buzzer_enabled = true
     self.animation_presets = []
     self.power_relays = []
     self.segments = []
@@ -164,6 +167,7 @@ class Settings
       'multi_zone_behavior': self.multi_zone_behavior,
       'tap_led_mode': self.tap_led_mode,
       'smart_toggle_mode': self.smart_toggle_mode,
+      'buzzer_enabled': self.buzzer_enabled,
       'animation_presets': self.animation_presets,
       'power_relays': self.power_relays,
       'segments': self.segments,
